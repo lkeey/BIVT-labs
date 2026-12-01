@@ -1,4 +1,4 @@
-/* Run with sqlcmd -b and MigrationScript set to the migration's absolute path. */
+/* Run with sqlcmd -b from the database directory. */
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
 
@@ -19,7 +19,7 @@ INSERT INTO auth.ExternalIdentity(FirebaseUID, UserID)
 SELECT FirebaseUID, UserID FROM #OriginalUser;
 GO
 
-:r "$(MigrationScript)"
+:r migrations/remove-external-identity.sql
 
 IF OBJECT_ID(N'auth.ExternalIdentity',N'U') IS NOT NULL
     THROW 51427, 'Migration did not remove the legacy table.', 1;

@@ -112,10 +112,9 @@ jobs:
           docker exec -e SQLCMDPASSWORD='Coursework-CI-Only-2026!' coursework-sql \
             /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -b -I -d CourseworkTest \
             -i /tmp/coursework-database/tests/smoke.sql
-          docker exec -e SQLCMDPASSWORD='Coursework-CI-Only-2026!' coursework-sql \
+          docker exec -w /tmp/coursework-database -e SQLCMDPASSWORD='Coursework-CI-Only-2026!' coursework-sql \
             /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -b -I -d CourseworkTest \
-            -v MigrationScript=/tmp/coursework-database/migrations/remove-external-identity.sql \
-            -i /tmp/coursework-database/tests/external-identity-migration.sql
+            -i tests/external-identity-migration.sql
       - uses: actions/setup-go@v5
         with:
           go-version-file: 03SQL-CourseWork/backend/go.mod
