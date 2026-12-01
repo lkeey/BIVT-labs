@@ -82,7 +82,7 @@ func storageEmulator(t *testing.T) *firebaseDocumentStorage {
 	return store
 }
 
-func testImageStorage(t *testing.T, store *firebaseDocumentStorage) {
+func testImageStorage(t *testing.T, store documentFileStorage) {
 	t.Helper()
 	ctx := context.Background()
 	var data bytes.Buffer
@@ -118,7 +118,16 @@ func TestFirebaseDocumentHandlersWithSQLServer(t *testing.T) {
 	default:
 		t.Fatal("requires a loopback SQL Server endpoint")
 	}
-	storage := storageEmulator(t)
+	t.Run("Cloud Storage", func(t *testing.T) {
+		testDocumentHandlersWithSQLServer(t, dsn, storageEmulator(t))
+	})
+	t.Run("Cloud Firestore", func(t *testing.T) {
+		testDocumentHandlersWithSQLServer(t, dsn, firestoreEmulator(t))
+	})
+}
+
+func testDocumentHandlersWithSQLServer(t *testing.T, dsn string, storage documentFileStorage) {
+	t.Helper()
 	db, err := sql.Open("sqlserver", dsn)
 	if err != nil {
 		t.Fatal("could not initialize SQL Server connection")
@@ -230,10 +239,10 @@ WHERE DocumentVersionID = @VersionID AND ContentID = @ContentID`,
 	}
 	response := download(author)
 	if response.Code != http.StatusOK || response.Header().Get("Content-Type") != "application/pdf" || !bytes.Equal(response.Body.Bytes(), pdf) {
-		t.Fatalf("authorized download did not return the original PDF from Firebase Storage: HTTP %d", response.Code)
+		t.Fatalf("authorized download did not return the original PDF from the file store: HTTP %d", response.Code)
 	}
 	if response := download(outsider); response.Code != http.StatusNotFound {
 		t.Fatalf("private document was not hidden from a nonmember: HTTP %d", response.Code)
 	}
-	t.Log("SQL Server stores only the key. Firebase Storage returned matching PDF bytes for the author; a nonmember was denied.")
+	t.Log("SQL Server stores only the key. The file store returned matching PDF bytes for the author; a nonmember was denied.")
 }

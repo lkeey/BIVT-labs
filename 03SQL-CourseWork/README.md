@@ -30,7 +30,7 @@ erDiagram
     Post ||..o{ PostRevision : versions
     CommentOn ||..o{ CommentRevision : versions
     DocumentVersion {
-        varchar StorageObjectKey "Путь к файлу в Firebase Storage"
+        varchar StorageObjectKey "Ключ файла в Cloud Firestore"
     }
     DocumentDetail ||..o{ DocumentVersion : versions
     UserAccount ||--o{ ReactTo : reacts
@@ -45,19 +45,20 @@ erDiagram
 
 ## Хранение документов
 
-Все новые файлы документов (PDF, DOCX, PNG, JPEG), загруженные в версии на
-SQL Server, хранятся в Firebase Storage. SQL Server хранит имя файла, номер
-версии и ключ объекта `StorageObjectKey`. Текст, введённый в форму, и
-содержимое прежних версий остаются в SQL Server.
+Для бесплатной демонстрации PDF, DOCX, PNG и JPEG до 900 КиБ хранятся
+в коллекции `documents` закрытой базы Cloud Firestore проекта `lkeey-db`
+на тарифе Spark. SQL Server хранит имя файла, номер версии и ключ
+`StorageObjectKey`. Введённый в форму текст и прежние файлы, сохранённые
+в `FileBytes`, читаются из SQL Server.
 
-[Firebase Storage проекта `lkeey-db`](https://console.firebase.google.com/project/lkeey-db/storage) ·
-[Настройка и пример для защиты](backend/README.md#хранилище-документов).
+[Демонстрационный PDF в Firebase Console](https://console.firebase.google.com/project/lkeey-db/firestore/databases/-default-/data/~2Fdocuments~2F00000000000000000000000000000001) ·
+[Настройка и пример T-SQL для защиты](backend/README.md#хранилище-документов).
 
 ```mermaid
 flowchart LR
-    API["Go API"] -->|"Файл документа"| Storage[("Firebase Storage")]
-    API -->|"Имя, номер версии и ключ"| SQL[("SQL Server: social.DocumentVersion")]
-    SQL -.->|StorageObjectKey| Storage
+    API["Go API"] -->|"Байты файла"| Firestore[("Cloud Firestore · documents")]
+    API -->|"Имя, номер версии и ключ"| SQL[("SQL Server · social.DocumentVersion")]
+    SQL -.->|StorageObjectKey| Firestore
 ```
 
 ## Компоненты

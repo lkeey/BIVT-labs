@@ -34,7 +34,7 @@ sqlcmd -S localhost,1433 -U sa -d CourseworkRelational -C -b -i database/tests/s
 | `00-create-schemas.sql` | Защита старой БД, схемы auth/social/ops |
 | `01-social-nodes.sql` | Обычные таблицы пользователей, сообществ, материалов (историческое имя файла) |
 | `02-content.sql` | Редакции постов/комментариев, документы и оригинальные версии |
-| `02-document-storage.sql` | Приватные ключи объектов Firebase Storage в версиях документов |
+| `02-document-storage.sql` | Ключи файлов в закрытом внешнем хранилище |
 | `03-follow-graph.sql` | Единственный граф подписок, ограничения и триггеры |
 | `04-relational-links.sql` | Реляционные членства и реакции |
 | `05-audit.sql`, `06-indexes.sql` | Аудит, уникальность, индексы |
@@ -50,7 +50,7 @@ sqlcmd -S localhost,1433 -U sa -d CourseworkRelational -C -b -i database/tests/s
 
 - `social.usp_PublishContent` возвращает `(ContentID, RevisionID)`.
 - `social.usp_SaveDocumentVersion` возвращает `(ContentID, DocumentVersionID)`; чтение документов также находится в `social`.
-- `social.usp_CheckDocumentUpload` проверяет право на публикацию и авторство до обращения к Firebase Storage. Процедура сохранения повторяет проверку внутри транзакции.
+- `social.usp_CheckDocumentUpload` проверяет право на публикацию и авторство до обращения к внешнему хранилищу файлов. Процедура сохранения повторяет проверку внутри транзакции.
 - `social.usp_RevokeContentAccess` скрывает/помечает удалённым материал, не уничтожая оригинальные файлы и историю. Удаление поста скрывает комментарии.
 - `social.usp_BuildRecommendationFeed` возвращает `(Rank, ContentID, Kind, Score, ReasonCode, ReasonText, CommunityID, AuthorUserID)`. Сначала авторы с подпиской, затем собственные/присоединённые сообщества, затем свежие материалы; время и ID дают стабильную сортировку. Источником служит актуальный ACL, а не сохранённый результат рекомендаций.
 - Приватное сообщество недоступно постороннему; BLOCKED/BANNED запрещает чтение даже публичного сообщества. Владелец может публиковать без отдельной записи членства.

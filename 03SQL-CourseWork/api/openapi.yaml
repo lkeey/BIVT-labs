@@ -489,7 +489,7 @@ paths:
     post:
       tags: [Documents]
       summary: Загрузить PDF, DOCX, PNG, JPEG или ввести текст
-      description: До 10 MiB на каноническом сервере. В версии на SQL Server для загрузки файлов требуется Firebase Storage. Сервер проверяет формат и право на публикацию.
+      description: До 10 MiB на каноническом сервере и до 900 KiB для файлов в Cloud Firestore. Сервер проверяет формат и право на публикацию.
       x-sql-operation: social.usp_SaveDocumentVersion
       x-implementation-status: implemented
       requestBody:
@@ -531,7 +531,7 @@ paths:
     post:
       tags: [Documents]
       summary: Заменить содержимое своего документа новой версией
-      description: В версии на SQL Server отправленный файл сохраняется в Firebase Storage.
+      description: В версии на SQL Server отправленный файл сохраняется в настроенном внешнем хранилище.
       x-sql-operation: social.usp_SaveDocumentVersion
       x-implementation-status: implemented
       requestBody:
@@ -558,7 +558,7 @@ paths:
       summary: Скачать текущую версию документа или изображения
       description: |
         Сервер проверяет текущий доступ в SQL перед скачиванием.
-        Для версии с ключом объекта сервер получает файл из закрытого Firebase Storage.
+        Для версии с ключом объекта сервер получает файл из закрытого внешнего хранилища.
         Текст выдаётся как UTF-8 text/plain.
       x-sql-operation: social.usp_GetDocumentFile
       x-implementation-status: implemented
@@ -645,7 +645,7 @@ components:
             required: [title, file]
             properties:
               title: { type: string, minLength: 1, maxLength: 250 }
-              file: { type: string, format: binary, description: PDF, DOCX, PNG или JPEG размером до 10 MiB. Хостинг может задать меньший предел. }
+              file: { type: string, format: binary, description: PDF, DOCX, PNG или JPEG размером до 10 MiB. Для Cloud Firestore предел 900 KiB. Хостинг может задать меньший предел. }
   responses:
     BadRequest: { description: Некорректные входные данные, content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } } }
     Unauthorized: { description: Нет действительного Firebase ID token, content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } } }

@@ -29,6 +29,9 @@ func documentSizeLimitText(maxBytes int64) string {
 	if maxBytes%(1<<20) == 0 {
 		return fmt.Sprintf("%d МиБ", maxBytes/(1<<20))
 	}
+	if maxBytes%(1<<10) == 0 {
+		return fmt.Sprintf("%d КиБ", maxBytes/(1<<10))
+	}
 	return fmt.Sprintf("%d байт", maxBytes)
 }
 
@@ -40,7 +43,7 @@ type documentInput struct {
 	text     *string
 }
 
-func readDocumentInput(w http.ResponseWriter, r *http.Request, maxBytes int64) (documentInput, bool) {
+func readDocumentInput(w http.ResponseWriter, r *http.Request, maxTextBytes int64, maxFileBytes int64) (documentInput, bool) {
 	mediaType, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil {
 		problem(w, http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA", "Ожидается JSON или multipart/form-data")
@@ -53,7 +56,7 @@ func readDocumentInput(w http.ResponseWriter, r *http.Request, maxBytes int64) (
 			Title string `json:"title"`
 			Text  string `json:"text"`
 		}
-		if !decodeJSON(w, r, &body, maxBytes+2048) {
+		if !decodeJSON(w, r, &body, maxTextBytes+2048) {
 			return documentInput{}, false
 		}
 		input.title = body.Title
@@ -65,7 +68,7 @@ func readDocumentInput(w http.ResponseWriter, r *http.Request, maxBytes int64) (
 			problem(w, http.StatusBadRequest, "INVALID_MULTIPART", "Отсутствует граница формы")
 			return documentInput{}, false
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, maxBytes+65536)
+		r.Body = http.MaxBytesReader(w, r.Body, maxFileBytes+65536)
 		reader := multipart.NewReader(r.Body, boundary)
 		seenFile, seenTitle := false, false
 		for {
@@ -76,7 +79,7 @@ func readDocumentInput(w http.ResponseWriter, r *http.Request, maxBytes int64) (
 			if err != nil {
 				var tooLarge *http.MaxBytesError
 				if errors.As(err, &tooLarge) {
-					problem(w, http.StatusRequestEntityTooLarge, "DOCUMENT_TOO_LARGE", "Размер запроса превышает "+documentSizeLimitText(maxBytes))
+					problem(w, http.StatusRequestEntityTooLarge, "DOCUMENT_TOO_LARGE", "Размер запроса превышает "+documentSizeLimitText(maxFileBytes))
 					return documentInput{}, false
 				}
 				problem(w, http.StatusBadRequest, "INVALID_MULTIPART", "Некорректная форма")
@@ -102,9 +105,9 @@ func readDocumentInput(w http.ResponseWriter, r *http.Request, maxBytes int64) (
 				}
 				seenFile = true
 				input.fileName = filepath.Base(strings.ReplaceAll(part.FileName(), "\\", "/"))
-				input.file, err = io.ReadAll(io.LimitReader(part, maxBytes+1))
-				if err != nil || int64(len(input.file)) > maxBytes {
-					problem(w, http.StatusRequestEntityTooLarge, "DOCUMENT_TOO_LARGE", "Размер файла превышает "+documentSizeLimitText(maxBytes))
+				input.file, err = io.ReadAll(io.LimitReader(part, maxFileBytes+1))
+				if err != nil || int64(len(input.file)) > maxFileBytes {
+					problem(w, http.StatusRequestEntityTooLarge, "DOCUMENT_TOO_LARGE", "Размер файла превышает "+documentSizeLimitText(maxFileBytes))
 					return documentInput{}, false
 				}
 			default:
@@ -162,8 +165,8 @@ func readDocumentInput(w http.ResponseWriter, r *http.Request, maxBytes int64) (
 			problem(w, http.StatusBadRequest, "INVALID_TEXT", "Текст документа не может быть пустым")
 			return documentInput{}, false
 		}
-		if int64(2*len(utf16.Encode([]rune(*input.text)))) > maxBytes {
-			problem(w, http.StatusRequestEntityTooLarge, "DOCUMENT_TOO_LARGE", "Текст длиннее "+documentSizeLimitText(maxBytes)+" в UTF-16")
+		if int64(2*len(utf16.Encode([]rune(*input.text)))) > maxTextBytes {
+			problem(w, http.StatusRequestEntityTooLarge, "DOCUMENT_TOO_LARGE", "Текст длиннее "+documentSizeLimitText(maxTextBytes)+" в UTF-16")
 			return documentInput{}, false
 		}
 	}
@@ -217,7 +220,11 @@ func (s *server) createDocumentVersion(w http.ResponseWriter, r *http.Request, p
 }
 
 func (s *server) saveDocument(w http.ResponseWriter, r *http.Request, p principal, communityID int64, existingContentID *int64) {
-	input, ok := readDocumentInput(w, r, s.maxDocumentBytes)
+	maxFileBytes := s.maxDocumentBytes
+	if s.documentStorage != nil && !s.db.isPostgres() {
+		maxFileBytes = min(maxFileBytes, s.documentStorage.maxFileBytes())
+	}
+	input, ok := readDocumentInput(w, r, s.maxDocumentBytes, maxFileBytes)
 	if !ok {
 		return
 	}

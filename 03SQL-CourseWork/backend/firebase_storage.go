@@ -23,6 +23,13 @@ const storageScope = "https://www.googleapis.com/auth/devstorage.read_write"
 var documentObjectKey = regexp.MustCompile(`^documents/[0-9a-f]{32}$`)
 var storageBucketName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{1,220}[a-z0-9]$`)
 
+type documentFileStorage interface {
+	upload(ctx context.Context, contentType string, data []byte) (string, error)
+	read(ctx context.Context, key string) ([]byte, error)
+	remove(ctx context.Context, key string) error
+	maxFileBytes() int64
+}
+
 type firebaseDocumentStorage struct {
 	bucket string
 	base   string
@@ -33,9 +40,16 @@ func newFirebaseDocumentStorage(ctx context.Context, bucket string) (*firebaseDo
 	if !storageBucketName.MatchString(bucket) {
 		return nil, fmt.Errorf("invalid Firebase Storage bucket name")
 	}
-	base := "https://storage.googleapis.com"
+	base, client, err := newDocumentStorageClient(ctx, "https://storage.googleapis.com", "STORAGE_EMULATOR_HOST", storageScope)
+	if err != nil {
+		return nil, err
+	}
+	return &firebaseDocumentStorage{bucket: bucket, base: base, client: client}, nil
+}
+
+func newDocumentStorageClient(ctx context.Context, base string, emulatorEnv string, scope string) (string, *http.Client, error) {
 	var client *http.Client
-	if emulator := os.Getenv("STORAGE_EMULATOR_HOST"); emulator != "" {
+	if emulator := os.Getenv(emulatorEnv); emulator != "" {
 		if !strings.Contains(emulator, "://") {
 			emulator = "http://" + emulator
 		}
@@ -43,30 +57,36 @@ func newFirebaseDocumentStorage(ctx context.Context, bucket string) (*firebaseDo
 		if err != nil || endpoint.Scheme != "http" || endpoint.User != nil ||
 			endpoint.Port() == "" || (endpoint.Path != "" && endpoint.Path != "/") ||
 			endpoint.RawQuery != "" || endpoint.ForceQuery || endpoint.Fragment != "" {
-			return nil, fmt.Errorf("STORAGE_EMULATOR_HOST must be a loopback HTTP address with a port")
+			return "", nil, fmt.Errorf("%s must be a loopback HTTP address with a port", emulatorEnv)
 		}
 		host := endpoint.Hostname()
 		if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
-			return nil, fmt.Errorf("STORAGE_EMULATOR_HOST must use a loopback host")
+			return "", nil, fmt.Errorf("%s must use a loopback host", emulatorEnv)
 		}
 		base = "http://" + endpoint.Host
 		client = &http.Client{}
 	} else {
 		var err error
-		client, err = google.DefaultClient(ctx, storageScope)
+		client, err = google.DefaultClient(ctx, scope)
 		if err != nil {
-			return nil, fmt.Errorf("Firebase Storage application credentials unavailable")
+			return "", nil, fmt.Errorf("Google application credentials unavailable")
 		}
 	}
 	client.Timeout = 20 * time.Second
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return &firebaseDocumentStorage{bucket: bucket, base: base, client: client}, nil
+	return base, client, nil
 }
 
-func (s *firebaseDocumentStorage) upload(ctx context.Context, contentType string, data []byte) (string, error) {
+func newDocumentObjectKey() string {
 	var random [16]byte
 	_, _ = rand.Read(random[:])
-	key := "documents/" + hex.EncodeToString(random[:])
+	return "documents/" + hex.EncodeToString(random[:])
+}
+
+func (s *firebaseDocumentStorage) maxFileBytes() int64 { return hardMaxDocumentBytes }
+
+func (s *firebaseDocumentStorage) upload(ctx context.Context, contentType string, data []byte) (string, error) {
+	key := newDocumentObjectKey()
 	query := url.Values{"uploadType": {"media"}, "name": {key}, "ifGenerationMatch": {"0"}}
 	endpoint := s.base + "/upload/storage/v1/b/" + url.PathEscape(s.bucket) + "/o?" + query.Encode()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(data))

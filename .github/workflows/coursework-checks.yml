@@ -123,16 +123,17 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-      - name: Verify Firebase Storage files and SQL Server access checks
+      - name: Verify Firebase file stores and SQL Server access checks
         working-directory: 03SQL-CourseWork/backend
         env:
           STORAGE_EMULATOR_HOST: 127.0.0.1:9199
           COURSEWORK_STORAGE_TEST_BUCKET: demo-coursework.appspot.com
+          COURSEWORK_FIRESTORE_TEST_PROJECT: demo-coursework
           COURSEWORK_STORAGE_TEST_SQLSERVER_DSN: 'sqlserver://sa:Coursework-CI-Only-2026!@127.0.0.1:1433?database=CourseworkTest&encrypt=true&TrustServerCertificate=true'
         run: >-
-          npx --yes firebase-tools@15.37.0 emulators:exec --only storage
+          npx --yes firebase-tools@15.37.0 emulators:exec --only storage,firestore
           --project demo-coursework --config ../web/firebase.json
-          "go test -count=1 -run '^Test(FirebaseStorageEmulator|FirebaseDocumentHandlersWithSQLServer)$' -v"
+          "go test -count=1 -run '^Test(FirebaseStorageEmulator|FirestoreDocumentStorageEmulator|FirebaseDocumentHandlersWithSQLServer)$' -v"
       - name: Remove disposable container
         if: always()
         run: docker rm -f coursework-sql || true

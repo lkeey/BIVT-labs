@@ -32,7 +32,7 @@
 | `social.PostRevision` | `RevisionID` и `(ContentID, RevisionNo)` → текст и время редакции поста. Править может только автор материала. |
 | `social.CommentRevision` | `RevisionID` и `(ContentID, RevisionNo)` → текст и время редакции комментария. |
 | `social.DocumentDetail` | `ContentID` (PK/FK) → сообщество, заголовок и описание документа. |
-| `social.DocumentVersion` | `DocumentVersionID` и `(ContentID, VersionNo)` → имя файла, содержимое в SQL или ключ объекта Firebase Storage, время сохранения версии. |
+| `social.DocumentVersion` | `DocumentVersionID` и `(ContentID, VersionNo)` → имя файла, содержимое в SQL или ключ файла во внешнем хранилище, время сохранения версии. |
 | `social.ReactTo` | `(UserID, ContentID)` → тип реакции и дата. Ни пользователь, ни материал сами по себе не определяют реакцию. |
 | `ops.AuditEvent` | `AuditEventID` → пользователь, код события, ID цели, корреляция, время и необязательные детали события. JSON трактуется как единое содержимое события, не как источник данных о пользователях или материалах. |
 
@@ -59,7 +59,7 @@
   у текстовой записи имя отсутствует. `MimeType` — вычисляемый столбец без
   `PERSISTED`. Размер и SHA-256 получаем из содержимого при чтении.
   Ограничение таблицы проверяет расширение и размер содержимого в SQL.
-  Для загрузки файлов в Storage тот же лимит 10 МиБ проверяет Go.
+  Go проверяет лимит загрузки: до 900 КиБ в Cloud Firestore на Spark и до 10 МиБ в Cloud Storage.
 - У новой файловой версии заполнен `StorageObjectKey` и пусты оба поля с
   содержимым. Ключ относится к одной версии. Фильтрованный уникальный
   индекс запрещает ссылаться на один объект из двух версий.
@@ -95,7 +95,7 @@ erDiagram
     Post ||..o{ PostRevision : versions
     CommentOn ||..o{ CommentRevision : versions
     DocumentVersion {
-        varchar StorageObjectKey "Путь к файлу в Firebase Storage"
+        varchar StorageObjectKey "Ключ файла в Cloud Firestore"
     }
     DocumentDetail ||..o{ DocumentVersion : versions
     UserAccount ||--o{ ReactTo : reacts

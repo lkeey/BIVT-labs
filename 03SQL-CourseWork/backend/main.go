@@ -24,7 +24,7 @@ type server struct {
 	logger           *slog.Logger
 	origin           string
 	maxDocumentBytes int64
-	documentStorage  *firebaseDocumentStorage
+	documentStorage  documentFileStorage
 }
 
 func main() {
@@ -60,12 +60,23 @@ func main() {
 	}
 
 	authClient := newFirebaseTokenVerifier(projectID, firebaseAPIKey)
-	var documentStorage *firebaseDocumentStorage
-	if bucket := os.Getenv("FIREBASE_STORAGE_BUCKET"); bucket != "" {
-		var err error
+	var documentStorage documentFileStorage
+	bucket := os.Getenv("FIREBASE_STORAGE_BUCKET")
+	firestoreProject := os.Getenv("FIRESTORE_DOCUMENT_PROJECT")
+	switch {
+	case bucket != "" && firestoreProject != "":
+		logger.Error("set only one of FIREBASE_STORAGE_BUCKET or FIRESTORE_DOCUMENT_PROJECT")
+		os.Exit(1)
+	case bucket != "":
 		documentStorage, err = newFirebaseDocumentStorage(context.Background(), bucket)
 		if err != nil {
 			logger.Error("Firebase Storage initialization failed", "error", err)
+			os.Exit(1)
+		}
+	case firestoreProject != "":
+		documentStorage, err = newFirestoreDocumentStorage(context.Background(), firestoreProject)
+		if err != nil {
+			logger.Error("Firestore document storage initialization failed", "error", err)
 			os.Exit(1)
 		}
 	}

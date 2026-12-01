@@ -1,0 +1,11 @@
+rules_version = '2';
+
+// /documents/{id}: data (file bytes or Base64 for the console sample) and mimeType.
+// The API checks SQL Server permissions and uses its Google IAM identity.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
