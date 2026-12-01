@@ -7,11 +7,14 @@
 
 ## Модели базы данных
 
-[Полная схема SQL Server · все 15 таблиц](architecture/database-model.svg) ·
-[Обозначения на схемах](architecture/README.md) ·
-[Ключи и обоснование 3НФ](docs/data-model.md)
+**Схема следующей версии · 13 таблиц.** На ней показаны `PasswordHash` в
+аккаунте, `LogoID` в профиле и документы, прикреплённые к постам.
 
-[![Продуктовая модель: таблицы, поля T-SQL и связи](architecture/product-model.svg)](architecture/product-model.svg)
+[![Схема следующей версии · 13 таблиц](architecture/schema-13-tables.png)](architecture/schema-13-tables.png)
+
+[Действующая схема SQL Server · 15 таблиц](architecture/database-model.svg) ·
+[Обозначения на действующей схеме](architecture/README.md) ·
+[Ключи и обоснование 3НФ](docs/data-model.md)
 
 ## Хранение документов
 
@@ -30,6 +33,12 @@ flowchart LR
     API -->|"Имя, номер версии и ключ"| SQL[("SQL Server · social.DocumentVersion")]
     SQL -.->|StorageObjectKey| Firestore
 ```
+
+## Изображения профилей
+
+В схеме следующей версии `UserProfile.LogoID` содержит ID документа
+`logos/{id}` в Cloud Firestore проекта `lkeey-db`. Поле `data` хранит
+байты PNG, а `mimeType` содержит `image/png`.
 
 ## Компоненты
 
