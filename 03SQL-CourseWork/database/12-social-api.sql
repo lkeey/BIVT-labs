@@ -508,7 +508,7 @@ BEGIN
     BEGIN TRY
         BEGIN TRANSACTION;
         INSERT INTO @Locations (CommunityID)
-        SELECT CommunityID FROM social.ContentItem WHERE ContentID = @ContentID;
+        SELECT CommunityID FROM social.vContentLocation WHERE ContentID = @ContentID;
         IF (SELECT COUNT(*) FROM @Locations) <> 1
             THROW 51175, N'Content must belong to exactly one community.', 1;
         SELECT @CommunityID = CommunityID FROM @Locations;
@@ -544,8 +544,7 @@ BEGIN
         INSERT INTO @Affected (ContentID) VALUES (@ContentID);
         IF @ContentKind = 'POST'
             INSERT INTO @Affected (ContentID)
-            SELECT ContentID FROM social.ContentItem
-            WHERE ParentPostID = @ContentID AND Kind = 'COMMENT';
+            SELECT ContentID FROM social.CommentOn WHERE ParentPostID = @ContentID;
 
         UPDATE item SET ContentStatus = 'HIDDEN',
                         UpdatedAt = SYSUTCDATETIME()
@@ -554,11 +553,6 @@ BEGIN
         WHERE item.ContentStatus IN ('PUBLISHED','HIDDEN')
           AND item.ContentStatus <> 'HIDDEN';
         SET @ChangedRows = @@ROWCOUNT;
-        UPDATE revision SET CommentStatus = 'HIDDEN'
-        FROM social.CommentRevision AS revision
-        JOIN @Affected AS affected ON affected.ContentID = revision.ContentID
-        WHERE revision.IsCurrent = 1 AND revision.CommentStatus = 'VISIBLE';
-        SET @ChangedRows = @ChangedRows + @@ROWCOUNT;
 
         IF @ChangedRows > 0
             INSERT INTO ops.AuditEvent (ActorUserID,EventType,EntityType,EntityID)

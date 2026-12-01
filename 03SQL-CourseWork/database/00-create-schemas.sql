@@ -7,6 +7,8 @@ SET ANSI_WARNINGS ON;
 SET ARITHABORT ON;
 SET CONCAT_NULL_YIELDS_NULL ON;
 SET NUMERIC_ROUNDABORT OFF;
+IF COL_LENGTH(N'social.ContentItem', N'CommunityID') IS NOT NULL
+    THROW 51300, N'Pre-3NF coursework schema detected. Use a new database; preserve existing data.', 1;
 IF EXISTS (SELECT 1 FROM sys.tables
            WHERE (object_id = OBJECT_ID(N'auth.UserAccount') AND is_node = 1)
               OR schema_id IN (SCHEMA_ID(N'knowledge'), SCHEMA_ID(N'assistant')))

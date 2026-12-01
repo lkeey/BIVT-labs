@@ -140,8 +140,8 @@ BEGIN
     SELECT TOP (@Limit + 1) access.ContentID, access.CommunityID,
            access.AuthorUserID, revision.Body, access.PublishedAt
     FROM social.vAccessibleContent AS access
-    JOIN social.PostRevision AS revision
-      ON revision.ContentID = access.ContentID AND revision.IsCurrent = 1
+    JOIN social.vCurrentPostRevision AS revision
+      ON revision.ContentID = access.ContentID
     WHERE access.UserID = @UserID
       AND access.CommunityID = @CommunityID
       AND access.Kind = 'POST'
@@ -159,8 +159,8 @@ BEGIN
     SELECT access.ContentID, access.CommunityID, access.AuthorUserID,
            revision.Body, access.PublishedAt
     FROM social.vAccessibleContent AS access
-    JOIN social.PostRevision AS revision
-      ON revision.ContentID = access.ContentID AND revision.IsCurrent = 1
+    JOIN social.vCurrentPostRevision AS revision
+      ON revision.ContentID = access.ContentID
     WHERE access.UserID = @UserID
       AND access.ContentID = @PostID AND access.Kind = 'POST';
 
@@ -187,21 +187,18 @@ BEGIN
 
     ;WITH CommentParent AS
     (
-        SELECT comment.ContentID AS CommentID, post.ContentID AS PostID
-        FROM social.ContentItem AS comment
-        JOIN social.ContentItem AS post ON post.ContentID = comment.ParentPostID
+        SELECT comment.ContentID AS CommentID, comment.ParentPostID AS PostID
+        FROM social.CommentOn AS comment
         WHERE 1 = 1
-          AND post.ContentID = @PostID
-          AND comment.Kind = 'COMMENT' AND post.Kind = 'POST'
+          AND comment.ParentPostID = @PostID
     )
     SELECT TOP (@Limit + 1) access.ContentID, parent.PostID,
            access.AuthorUserID, revision.Body, access.PublishedAt
     FROM CommentParent AS parent
     JOIN social.vAccessibleContent AS access
       ON access.ContentID = parent.CommentID AND access.UserID = @UserID
-    JOIN social.CommentRevision AS revision
-      ON revision.ContentID = access.ContentID AND revision.IsCurrent = 1
-     AND revision.CommentStatus = 'VISIBLE'
+    JOIN social.vCurrentCommentRevision AS revision
+      ON revision.ContentID = access.ContentID
     WHERE access.Kind = 'COMMENT'
       AND access.ContentID > ISNULL(@AfterContentID, 0)
     ORDER BY access.ContentID;
@@ -216,21 +213,18 @@ BEGIN
     SET NOCOUNT ON;
     ;WITH CommentParent AS
     (
-        SELECT comment.ContentID AS CommentID, post.ContentID AS PostID
-        FROM social.ContentItem AS comment
-        JOIN social.ContentItem AS post ON post.ContentID = comment.ParentPostID
+        SELECT comment.ContentID AS CommentID, comment.ParentPostID AS PostID
+        FROM social.CommentOn AS comment
         WHERE 1 = 1
           AND comment.ContentID = @CommentID
-          AND comment.Kind = 'COMMENT' AND post.Kind = 'POST'
     )
     SELECT access.ContentID, parent.PostID, access.AuthorUserID,
            revision.Body, access.PublishedAt
     FROM CommentParent AS parent
     JOIN social.vAccessibleContent AS access
       ON access.ContentID = parent.CommentID AND access.UserID = @UserID
-    JOIN social.CommentRevision AS revision
-      ON revision.ContentID = access.ContentID AND revision.IsCurrent = 1
-     AND revision.CommentStatus = 'VISIBLE'
+    JOIN social.vCurrentCommentRevision AS revision
+      ON revision.ContentID = access.ContentID
     WHERE access.ContentID = @CommentID AND access.Kind = 'COMMENT';
 
     IF @@ROWCOUNT <> 1
@@ -256,16 +250,15 @@ BEGIN
 
     SELECT TOP (@Limit + 1) access.ContentID, access.CommunityID,
            access.AuthorUserID, detail.Title, version.MimeType,
-           version.VersionNo, detail.DocumentStatus AS ProcessingStatus
+           version.VersionNo, CAST('READY' AS varchar(12)) AS ProcessingStatus
     FROM social.vAccessibleContent AS access
     JOIN social.DocumentDetail AS detail
       ON detail.ContentID = access.ContentID
-    JOIN social.DocumentVersion AS version
-      ON version.ContentID = detail.ContentID AND version.IsCurrent = 1
+    JOIN social.vCurrentDocumentVersion AS version
+      ON version.ContentID = detail.ContentID
     WHERE access.UserID = @UserID
       AND access.CommunityID = @CommunityID
       AND access.Kind = 'DOCUMENT'
-      AND detail.DocumentStatus = 'READY'
       AND access.ContentID > ISNULL(@AfterContentID, 0)
     ORDER BY access.ContentID;
 END;
@@ -281,19 +274,16 @@ BEGIN
     ;WITH DocumentLocation AS
     (
         SELECT ContentID, CommunityID, AuthorUserID
-        FROM social.ContentItem
-        WHERE ContentID = @DocumentID AND Kind = 'DOCUMENT' AND ContentStatus = 'PUBLISHED'
+        FROM social.vAccessibleContent
+        WHERE UserID = @UserID AND ContentID = @DocumentID AND Kind = 'DOCUMENT'
     )
     SELECT graph.ContentID, graph.CommunityID, graph.AuthorUserID,
            detail.Title, version.MimeType, version.VersionNo,
-           detail.DocumentStatus AS ProcessingStatus
+           CAST('READY' AS varchar(12)) AS ProcessingStatus
     FROM DocumentLocation AS graph
     JOIN social.DocumentDetail AS detail ON detail.ContentID = graph.ContentID
-    JOIN social.DocumentVersion AS version
-      ON version.ContentID = graph.ContentID AND version.IsCurrent = 1
-    CROSS APPLY auth.fn_UserCanReadCommunity(@UserID, graph.CommunityID) AS readable
-    WHERE detail.DocumentStatus = 'READY'
-       OR graph.AuthorUserID = @UserID;
+    JOIN social.vCurrentDocumentVersion AS version
+      ON version.ContentID = graph.ContentID;
 
     IF @@ROWCOUNT <> 1
         THROW 51209, N'Document is unavailable.', 1;

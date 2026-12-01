@@ -37,23 +37,22 @@ BEGIN TRY
     DECLARE @Published TABLE(ContentID bigint,RevisionID bigint);
     INSERT INTO @Published EXEC social.usp_PublishContent @Author,@Community,'POST',N'First post';
     SELECT @Post=ContentID FROM @Published;
-    /* CHECK must reject NULL as well as a wrong parent kind.
-       Statement-only rollback keeps the outer test transaction usable. */
-    SET XACT_ABORT OFF;
-    BEGIN TRY
-        INSERT INTO social.ContentItem(Kind,AuthorUserID,CommunityID,ParentPostID,ParentKind)
-        VALUES ('COMMENT',@Reader,@Community,@Post,NULL);
-        THROW 51414, 'NULL ParentKind bypassed the comment constraint.', 1;
-    END TRY
-    BEGIN CATCH
-        IF ERROR_NUMBER() <> 547 THROW;
-    END CATCH;
-    SET XACT_ABORT ON;
     DELETE FROM @Published;
     INSERT INTO @Published EXEC social.usp_PublishContent @Reader,@Community,'COMMENT',N'A comment',NULL,@Post;
     SELECT @Comment=ContentID FROM @Published;
-    IF NOT EXISTS (SELECT 1 FROM social.ContentItem WHERE ContentID=@Comment AND ParentPostID=@Post)
-        THROW 51405, 'Comment parent link missing.', 1;
+    IF NOT EXISTS (SELECT 1 FROM social.CommentOn WHERE ContentID=@Comment AND ParentPostID=@Post)
+       OR NOT EXISTS (SELECT 1 FROM social.vContentLocation WHERE ContentID=@Comment AND CommunityID=@Community)
+        THROW 51405, 'Comment must inherit its parent post community.', 1;
+    DELETE FROM @Published;
+    INSERT INTO @Published EXEC social.usp_PublishContent @Reader,@Community,'COMMENT',N'Edited comment',NULL,@Post,@Comment;
+    IF (SELECT COUNT(*) FROM social.CommentRevision WHERE ContentID=@Comment) <> 2
+       OR NOT EXISTS (SELECT 1 FROM social.vCurrentCommentRevision WHERE ContentID=@Comment AND Body=N'Edited comment' AND RevisionNo=2)
+        THROW 51414, 'Comment history or current revision was not preserved.', 1;
+    DELETE FROM @Published;
+    INSERT INTO @Published EXEC social.usp_PublishContent @Author,@Community,'POST',N'Edited post',NULL,NULL,@Post;
+    IF (SELECT COUNT(*) FROM social.PostRevision WHERE ContentID=@Post) <> 2
+       OR NOT EXISTS (SELECT 1 FROM social.vCurrentPostRevision WHERE ContentID=@Post AND Body=N'Edited post' AND RevisionNo=2)
+        THROW 51415, 'Post history or current revision was not preserved.', 1;
     EXEC social.usp_SetReaction @Reader,@Post,'LIKE';
     EXEC social.usp_SetReaction @Reader,@Post,'HELPFUL';
     IF (SELECT COUNT(*) FROM social.ReactTo WHERE UserID=@Reader AND ContentID=@Post) <> 1
@@ -72,8 +71,24 @@ BEGIN TRY
     INSERT INTO @Saved EXEC social.usp_SaveDocumentVersion @Author,@Community,@Document,N'Updated',N'demo.pdf','application/pdf',0x255044462D32,NULL;
     IF (SELECT COUNT(*) FROM social.DocumentVersion WHERE ContentID=@Document) <> 2
         THROW 51408, 'Document history was not preserved.', 1;
-    IF NOT EXISTS (SELECT 1 FROM social.DocumentVersion WHERE ContentID=@Document AND VersionNo=1 AND FileBytes=0x255044462D AND IsCurrent=0)
+    IF NOT EXISTS (SELECT 1 FROM social.DocumentVersion WHERE ContentID=@Document AND VersionNo=1 AND FileBytes=0x255044462D)
         THROW 51409, 'Original document bytes changed.', 1;
+    /* An existing document, even in the same community, cannot be a parent. */
+    SET XACT_ABORT OFF;
+    BEGIN TRY
+        UPDATE social.CommentOn SET ParentPostID=@Document WHERE ContentID=@Comment;
+        THROW 51416, 'Document was accepted as comment parent.', 1;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() <> 547 THROW;
+    END CATCH;
+    SET XACT_ABORT ON;
+    DECLARE @Download TABLE(DocumentVersionID bigint,FileName nvarchar(260),MimeType varchar(127),
+        SizeBytes bigint,SHA256 binary(32),FileBytes varbinary(max),PlainText nvarchar(max));
+    INSERT INTO @Download EXEC social.usp_GetDocumentFile @Reader,@Document;
+    IF NOT EXISTS (SELECT 1 FROM @Download WHERE FileBytes=0x255044462D32 AND SizeBytes=6
+        AND SHA256=HASHBYTES('SHA2_256',0x255044462D32))
+        THROW 51417, 'Download did not return latest bytes, size and digest.', 1;
     EXEC social.usp_SetMembership @Author,@Community,@Reader,'BLOCKED','MEMBER';
     IF EXISTS (SELECT 1 FROM social.vAccessibleContent WHERE UserID=@Reader AND CommunityID=@Community)
         THROW 51410, 'Blocked reader can see content.', 1;
@@ -82,11 +97,29 @@ BEGIN TRY
         THROW 51411, 'Deleted document remains accessible.', 1;
     IF (SELECT COUNT(*) FROM social.DocumentVersion WHERE ContentID=@Document) <> 2
         THROW 51412, 'Soft deletion destroyed document versions.', 1;
-    EXEC social.usp_RevokeContentAccess @Author,@Post,'HIDDEN','POST';
+    EXEC social.usp_ModerateContent @Author,@Post;
     IF EXISTS (SELECT 1 FROM social.vAccessibleContent WHERE ContentID IN (@Post,@Comment))
-        THROW 51413, 'Revoked post or comment remains accessible.', 1;
+        THROW 51413, 'Moderated post or comment remains accessible.', 1;
+    EXEC social.usp_RevokeContentAccess @Author,@Post,'DELETED','POST';
+    IF (SELECT COUNT(*) FROM social.ContentItem WHERE ContentID IN (@Post,@Comment) AND ContentStatus='DELETED') <> 2
+        THROW 51419, 'Revocation did not cascade to the comment.', 1;
+    DECLARE @OtherCommunity bigint;
+    INSERT INTO social.Community(OwnerUserID,Slug,CommunityName)
+    VALUES (@Author,N'smoke-other-'+@Suffix,N'Other smoke community');
+    SET @OtherCommunity=CONVERT(bigint,SCOPE_IDENTITY());
+    UPDATE social.ContentItem SET ContentStatus='PUBLISHED' WHERE ContentID=@Post;
+    IF NOT EXISTS (SELECT 1 FROM social.vAccessibleContent WHERE UserID=@Author AND ContentID=@Post)
+        THROW 51420, 'Cross-community fixture requires an accessible parent.', 1;
+    /* Last negative procedure test: its THROW may doom the outer transaction. */
+    BEGIN TRY
+        EXEC social.usp_PublishContent @Author,@OtherCommunity,'COMMENT',N'Cross-community',NULL,@Post;
+        THROW 51418, 'Cross-community comment was accepted.', 1;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() <> 51005 THROW;
+    END CATCH;
     ROLLBACK TRANSACTION;
-    PRINT 'PASS: relational data, membership ACL, follow graph, feed and preserved document versions';
+    PRINT 'PASS: normalized content, history, ACL, graph and computed document metadata';
 END TRY
 BEGIN CATCH
     IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;

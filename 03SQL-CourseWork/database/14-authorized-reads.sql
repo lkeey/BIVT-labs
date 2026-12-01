@@ -15,17 +15,19 @@ BEGIN
     BEGIN TRY
         BEGIN TRANSACTION;
         SELECT version.DocumentVersionID, version.FileName, version.MimeType,
-               version.SizeBytes, version.SHA256, version.FileBytes,
+               COALESCE(DATALENGTH(version.FileBytes),DATALENGTH(version.PlainText)) AS SizeBytes,
+               CONVERT(binary(32), HASHBYTES('SHA2_256',
+                   COALESCE(version.FileBytes,CONVERT(varbinary(max),version.PlainText)))) AS SHA256,
+               version.FileBytes,
                version.PlainText
         FROM social.vAccessibleContent AS access
         JOIN social.DocumentDetail AS document
           ON document.ContentID = access.ContentID
-        JOIN social.DocumentVersion AS version
-          ON version.ContentID = document.ContentID AND version.IsCurrent = 1
+        JOIN social.vCurrentDocumentVersion AS version
+          ON version.ContentID = document.ContentID
         WHERE access.UserID = @UserID
           AND access.ContentID = @ContentID
           AND access.Kind = 'DOCUMENT'
-          AND document.DocumentStatus = 'READY'
           AND (version.FileBytes IS NOT NULL OR version.PlainText IS NOT NULL);
 
         IF @@ROWCOUNT <> 1

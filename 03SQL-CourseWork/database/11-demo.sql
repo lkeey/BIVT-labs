@@ -37,14 +37,15 @@ BEGIN TRY
         INSERT INTO social.Follows($from_id,$to_id)
         SELECT author.$node_id, mentor.$node_id FROM social.UserNode AS author, social.UserNode AS mentor
         WHERE author.UserID = @Author AND mentor.UserID = @Mentor;
-    IF NOT EXISTS (SELECT 1 FROM social.ContentItem WHERE AuthorUserID = @Author AND CommunityID = @Community AND Kind = 'POST')
+    IF NOT EXISTS (SELECT 1 FROM social.ContentItem AS item JOIN social.Post AS post ON post.ContentID = item.ContentID
+                   WHERE item.AuthorUserID = @Author AND post.CommunityID = @Community)
     BEGIN
-        INSERT INTO social.ContentItem(Kind,AuthorUserID,CommunityID,ContentStatus,PublishedAt)
-        VALUES ('POST',@Author,@Community,'PUBLISHED',SYSUTCDATETIME());
+        INSERT INTO social.ContentItem(Kind,AuthorUserID,ContentStatus,PublishedAt)
+        VALUES ('POST',@Author,'PUBLISHED',SYSUTCDATETIME());
         DECLARE @Post bigint = CONVERT(bigint,SCOPE_IDENTITY()),
                 @Body nvarchar(max) = N'Реляционная модель: первичные ключи, внешние ключи и нормализация.';
-        INSERT INTO social.PostRevision(ContentID,RevisionNo,Body,ContentHash,EditedByUserID)
-        VALUES (@Post,1,@Body,HASHBYTES('SHA2_256',CONVERT(varbinary(max),@Body)),@Author);
+        INSERT INTO social.Post(ContentID,CommunityID) VALUES (@Post,@Community);
+        INSERT INTO social.PostRevision(ContentID,RevisionNo,Body) VALUES (@Post,1,@Body);
     END;
     COMMIT TRANSACTION;
 END TRY

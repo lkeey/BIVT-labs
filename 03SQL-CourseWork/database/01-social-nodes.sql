@@ -53,7 +53,7 @@ BEGIN
 END;
 GO
 
-/* A comment references a post in the same community through a composite FK. */
+/* Shared identity and lifecycle; placement belongs to each content subtype. */
 IF OBJECT_ID(N'social.ContentItem', N'U') IS NULL
 BEGIN
     CREATE TABLE social.ContentItem
@@ -62,17 +62,7 @@ BEGIN
         Kind varchar(8) NOT NULL,
         ContentStatus varchar(12) NOT NULL CONSTRAINT DF_ContentItem_Status DEFAULT ('DRAFT'),
         AuthorUserID bigint NOT NULL,
-        CommunityID bigint NOT NULL,
-        ParentPostID bigint NULL,
-        ParentKind varchar(8) NULL,
         CONSTRAINT FK_ContentItem_Author FOREIGN KEY (AuthorUserID) REFERENCES auth.UserAccount(UserID),
-        CONSTRAINT FK_ContentItem_Community FOREIGN KEY (CommunityID) REFERENCES social.Community(CommunityID),
-        CONSTRAINT UQ_ContentItem_Parent UNIQUE (ContentID,CommunityID,Kind),
-        CONSTRAINT FK_ContentItem_Parent FOREIGN KEY (ParentPostID,CommunityID,ParentKind)
-            REFERENCES social.ContentItem(ContentID,CommunityID,Kind),
-        CONSTRAINT CK_ContentItem_Parent CHECK
-            ((Kind = 'COMMENT' AND ParentPostID IS NOT NULL AND ParentKind IS NOT NULL AND ParentKind = 'POST')
-             OR (Kind <> 'COMMENT' AND ParentPostID IS NULL AND ParentKind IS NULL)),
         CreatedAt datetime2(3) NOT NULL CONSTRAINT DF_ContentItem_CreatedAt DEFAULT (SYSUTCDATETIME()),
         UpdatedAt datetime2(3) NOT NULL CONSTRAINT DF_ContentItem_UpdatedAt DEFAULT (SYSUTCDATETIME()),
         PublishedAt datetime2(3) NULL,
@@ -80,5 +70,40 @@ BEGIN
         CONSTRAINT CK_ContentItem_Status CHECK (ContentStatus IN ('DRAFT','PUBLISHED','HIDDEN','DELETED')),
         CONSTRAINT CK_ContentItem_PublishedAt CHECK (ContentStatus <> 'PUBLISHED' OR PublishedAt IS NOT NULL)
     );
+END;
+GO
+
+IF OBJECT_ID(N'social.Post', N'U') IS NULL
+BEGIN
+    CREATE TABLE social.Post
+    (
+        ContentID bigint NOT NULL CONSTRAINT PK_Post PRIMARY KEY
+            REFERENCES social.ContentItem(ContentID),
+        CommunityID bigint NOT NULL CONSTRAINT FK_Post_Community
+            REFERENCES social.Community(CommunityID)
+    );
+END;
+GO
+IF OBJECT_ID(N'social.CommentOn', N'U') IS NULL
+BEGIN
+    CREATE TABLE social.CommentOn
+    (
+        ContentID bigint NOT NULL CONSTRAINT PK_CommentOn PRIMARY KEY
+            REFERENCES social.ContentItem(ContentID),
+        ParentPostID bigint NOT NULL CONSTRAINT FK_CommentOn_Post
+            REFERENCES social.Post(ContentID),
+        CONSTRAINT CK_CommentOn_NotSelf CHECK (ContentID <> ParentPostID)
+    );
+END;
+GO
+/* A discriminator is immutable; subtype tables check it without storing a copy. */
+CREATE OR ALTER TRIGGER social.trg_ContentItem_ImmutableKind
+ON social.ContentItem AFTER UPDATE
+AS
+BEGIN
+    SET NOCOUNT ON;
+    IF UPDATE(Kind) AND EXISTS
+        (SELECT 1 FROM inserted AS i JOIN deleted AS d ON i.ContentID = d.ContentID WHERE i.Kind <> d.Kind)
+        THROW 51301, N'Content kind is immutable.', 1;
 END;
 GO

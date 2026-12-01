@@ -33,8 +33,7 @@ BEGIN
         INSERT INTO @Affected (ContentID) VALUES (@ContentID);
         IF @ActualKind = 'POST'
             INSERT INTO @Affected (ContentID)
-            SELECT ContentID FROM social.ContentItem
-            WHERE ParentPostID = @ContentID AND Kind = 'COMMENT';
+            SELECT ContentID FROM social.CommentOn WHERE ParentPostID = @ContentID;
 
         /* A revoked post also revokes its comments. */
         UPDATE item
@@ -105,10 +104,13 @@ BEGIN
         END;
         IF @ContentID IS NULL
         BEGIN
-            INSERT INTO social.ContentItem (Kind,AuthorUserID,CommunityID,ParentPostID,ParentKind,ContentStatus,PublishedAt)
-            VALUES (@Kind,@AuthorUserID,@CommunityID,@ParentPostID,
-                    CASE WHEN @Kind = 'COMMENT' THEN 'POST' END,'PUBLISHED',SYSUTCDATETIME());
+            INSERT INTO social.ContentItem (Kind,AuthorUserID,ContentStatus,PublishedAt)
+            VALUES (@Kind,@AuthorUserID,'PUBLISHED',SYSUTCDATETIME());
             SET @ContentID = CONVERT(bigint,SCOPE_IDENTITY());
+            IF @Kind = 'POST'
+                INSERT INTO social.Post(ContentID,CommunityID) VALUES (@ContentID,@CommunityID);
+            ELSE
+                INSERT INTO social.CommentOn(ContentID,ParentPostID) VALUES (@ContentID,@ParentPostID);
 
             SET @RevisionNo = 1;
         END
@@ -123,7 +125,7 @@ BEGIN
                   AND access.CommunityID = @CommunityID AND access.Kind = @Kind
                   AND access.AuthorUserID = @AuthorUserID
                   AND (@Kind <> 'COMMENT' OR EXISTS
-                       (SELECT 1 FROM social.ContentItem WHERE ContentID = @ContentID AND ParentPostID = @ParentPostID))
+                       (SELECT 1 FROM social.CommentOn WHERE ContentID = @ContentID AND ParentPostID = @ParentPostID))
             ) THROW 51006, N'Only the author may edit this accessible content.', 1;
 
             SELECT @RevisionNo = COALESCE(MAX(RevisionNo),0)+1
@@ -131,8 +133,6 @@ BEGIN
             IF @Kind = 'COMMENT'
                 SELECT @RevisionNo = COALESCE(MAX(RevisionNo),0)+1
                 FROM social.CommentRevision WHERE ContentID = @ContentID;
-            UPDATE social.PostRevision SET IsCurrent = 0 WHERE ContentID = @ContentID AND IsCurrent = 1;
-            UPDATE social.CommentRevision SET IsCurrent = 0 WHERE ContentID = @ContentID AND IsCurrent = 1;
             UPDATE social.ContentItem SET UpdatedAt = SYSUTCDATETIME()
             WHERE ContentID = @ContentID;
         END;
@@ -140,9 +140,8 @@ BEGIN
         IF @Kind = 'POST'
         BEGIN
             INSERT INTO social.PostRevision
-                (ContentID,RevisionNo,Body,ContentHash,EditedByUserID)
-            VALUES (@ContentID,@RevisionNo,@Body,
-                    HASHBYTES('SHA2_256',CONVERT(varbinary(max),@Body)),@AuthorUserID);
+                (ContentID,RevisionNo,Body)
+            VALUES (@ContentID,@RevisionNo,@Body);
             SET @RevisionID = CONVERT(bigint,SCOPE_IDENTITY());
         END
         ELSE
@@ -208,32 +207,30 @@ BEGIN
             THROW 51007, N'Uploader can no longer publish in the community.', 1;
         IF @ContentID IS NULL
         BEGIN
-            INSERT INTO social.ContentItem (Kind,AuthorUserID,CommunityID,ContentStatus,PublishedAt)
-            VALUES ('DOCUMENT',@AuthorUserID,@CommunityID,'PUBLISHED',SYSUTCDATETIME());
+            INSERT INTO social.ContentItem (Kind,AuthorUserID,ContentStatus,PublishedAt)
+            VALUES ('DOCUMENT',@AuthorUserID,'PUBLISHED',SYSUTCDATETIME());
             SET @ContentID = CONVERT(bigint,SCOPE_IDENTITY());
-            INSERT INTO social.DocumentDetail (ContentID,Title,DocumentStatus)
-            VALUES (@ContentID,@Title,'READY');
+            INSERT INTO social.DocumentDetail (ContentID,CommunityID,Title)
+            VALUES (@ContentID,@CommunityID,@Title);
             SET @VersionNo = 1;
         END
         ELSE
         BEGIN
             SELECT @LockedContentID=ContentID FROM social.ContentItem WITH (UPDLOCK,HOLDLOCK)
             WHERE ContentID=@ContentID;
-            IF NOT EXISTS (SELECT 1 FROM social.ContentItem
-                           WHERE ContentID = @ContentID AND AuthorUserID = @AuthorUserID
-                             AND CommunityID = @CommunityID AND Kind = 'DOCUMENT'
-                             AND ContentStatus = 'PUBLISHED')
+            IF NOT EXISTS (SELECT 1 FROM social.ContentItem AS item
+                           JOIN social.DocumentDetail AS document ON document.ContentID = item.ContentID
+                           WHERE item.ContentID = @ContentID AND item.AuthorUserID = @AuthorUserID
+                             AND document.CommunityID = @CommunityID AND item.ContentStatus = 'PUBLISHED')
                 THROW 51011, N'Only the author may update this document.', 1;
             SELECT @VersionNo = COALESCE(MAX(VersionNo),0)+1
             FROM social.DocumentVersion WHERE ContentID=@ContentID;
-            UPDATE social.DocumentVersion SET IsCurrent=0 WHERE ContentID=@ContentID AND IsCurrent=1;
-            UPDATE social.DocumentDetail SET Title=@Title,DocumentStatus='READY' WHERE ContentID=@ContentID;
+            UPDATE social.DocumentDetail SET Title=@Title WHERE ContentID=@ContentID;
             UPDATE social.ContentItem SET UpdatedAt=SYSUTCDATETIME() WHERE ContentID=@ContentID;
         END;
         INSERT INTO social.DocumentVersion
-            (ContentID,VersionNo,FileName,MimeType,FileBytes,PlainText,SizeBytes,SHA256)
-        VALUES (@ContentID,@VersionNo,@FileName,@MimeType,@FileBytes,@PlainText,@SizeBytes,
-            HASHBYTES('SHA2_256',COALESCE(@FileBytes,CONVERT(varbinary(max),@PlainText))));
+            (ContentID,VersionNo,FileName,MimeType,FileBytes,PlainText)
+        VALUES (@ContentID,@VersionNo,@FileName,@MimeType,@FileBytes,@PlainText);
         SET @DocumentVersionID = CONVERT(bigint,SCOPE_IDENTITY());
         INSERT INTO ops.AuditEvent (ActorUserID,EventType,EntityType,EntityID)
         VALUES (@AuthorUserID,'UPLOAD','DOCUMENT',@ContentID);
