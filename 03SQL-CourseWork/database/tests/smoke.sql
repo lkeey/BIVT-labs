@@ -68,7 +68,7 @@ BEGIN TRY
     INSERT INTO @Saved EXEC social.usp_SaveDocumentVersion @Author,@Community,NULL,N'Original',N'demo.pdf','application/pdf',0x255044462D,NULL;
     SELECT @Document=ContentID FROM @Saved;
     DELETE FROM @Saved;
-    INSERT INTO @Saved EXEC social.usp_SaveDocumentVersion @Author,@Community,@Document,N'Updated',N'demo.pdf','application/pdf',0x255044462D32,NULL;
+    INSERT INTO @Saved EXEC social.usp_SaveDocumentVersion @Author,@Community,@Document,N'Updated',N'demo.PDF','application/pdf',0x255044462D32,NULL;
     IF (SELECT COUNT(*) FROM social.DocumentVersion WHERE ContentID=@Document) <> 2
         THROW 51408, 'Document history was not preserved.', 1;
     IF NOT EXISTS (SELECT 1 FROM social.DocumentVersion WHERE ContentID=@Document AND VersionNo=1 AND FileBytes=0x255044462D)
@@ -86,9 +86,21 @@ BEGIN TRY
     DECLARE @Download TABLE(DocumentVersionID bigint,FileName nvarchar(260),MimeType varchar(127),
         SizeBytes bigint,SHA256 binary(32),FileBytes varbinary(max),PlainText nvarchar(max));
     INSERT INTO @Download EXEC social.usp_GetDocumentFile @Reader,@Document;
-    IF NOT EXISTS (SELECT 1 FROM @Download WHERE FileBytes=0x255044462D32 AND SizeBytes=6
+    IF NOT EXISTS (SELECT 1 FROM @Download WHERE FileName=N'demo.PDF'
+        AND MimeType='application/pdf' AND FileBytes=0x255044462D32 AND SizeBytes=6
         AND SHA256=HASHBYTES('SHA2_256',0x255044462D32))
-        THROW 51417, 'Download did not return latest bytes, size and digest.', 1;
+        THROW 51417, 'Download did not return latest bytes and computed metadata.', 1;
+    IF NOT EXISTS (SELECT 1 FROM ops.AuditEvent
+                   WHERE ActorUserID=@Author AND EventType='UPLOAD' AND EntityID=@Document)
+        THROW 51421, 'Upload was not recorded in the audit log.', 1;
+    DELETE FROM @Saved;
+    INSERT INTO @Saved EXEC social.usp_SaveDocumentVersion
+        @Author,@Community,NULL,N'Text note',N'','text/plain',NULL,N'Plain text';
+    IF NOT EXISTS (SELECT 1 FROM social.DocumentVersion AS version
+                   JOIN @Saved AS saved ON saved.DocumentVersionID=version.DocumentVersionID
+                   WHERE version.FileName IS NULL AND version.MimeType='text/plain'
+                     AND version.PlainText=N'Plain text')
+        THROW 51422, 'Text note was not saved with computed MIME type.', 1;
     EXEC social.usp_SetMembership @Author,@Community,@Reader,'BLOCKED','MEMBER';
     IF EXISTS (SELECT 1 FROM social.vAccessibleContent WHERE UserID=@Reader AND CommunityID=@Community)
         THROW 51410, 'Blocked reader can see content.', 1;

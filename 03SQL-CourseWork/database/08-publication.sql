@@ -41,8 +41,8 @@ BEGIN
             UpdatedAt=SYSUTCDATETIME()
         FROM social.ContentItem AS item
         JOIN @Affected AS affected ON affected.ContentID=item.ContentID;
-        INSERT INTO ops.AuditEvent (ActorUserID,EventType,EntityType,EntityID)
-        VALUES (@ActorUserID,'REVOKE','CONTENT',@ContentID);
+        INSERT INTO ops.AuditEvent (ActorUserID,EventType,EntityID)
+        VALUES (@ActorUserID,'REVOKE',@ContentID);
         COMMIT TRANSACTION;
     END TRY
     BEGIN CATCH
@@ -150,8 +150,8 @@ BEGIN
             VALUES (@ContentID,@RevisionNo,@Body);
             SET @RevisionID = CONVERT(bigint,SCOPE_IDENTITY());
         END;
-        INSERT INTO ops.AuditEvent (ActorUserID,EventType,EntityType,EntityID)
-        VALUES (@AuthorUserID,'PUBLISH','CONTENT',@ContentID);
+        INSERT INTO ops.AuditEvent (ActorUserID,EventType,EntityID)
+        VALUES (@AuthorUserID,'PUBLISH',@ContentID);
         COMMIT TRANSACTION;
         SELECT @ContentID AS ContentID, @RevisionID AS RevisionID;
     END TRY
@@ -181,7 +181,9 @@ BEGIN
     IF @MimeType IS NULL OR @MimeType NOT IN ('text/plain','application/pdf',
         'application/vnd.openxmlformats-officedocument.wordprocessingml.document')
         THROW 51008, N'Unsupported document MIME type.', 1;
-    IF (@MimeType = 'text/plain' AND (NULLIF(@PlainText,N'') IS NULL OR @FileBytes IS NOT NULL))
+    SET @FileName = NULLIF(@FileName,N'');
+    IF (@MimeType = 'text/plain' AND
+        (NULLIF(@PlainText,N'') IS NULL OR @FileBytes IS NOT NULL OR @FileName IS NOT NULL))
        OR (@MimeType <> 'text/plain' AND (@FileBytes IS NULL OR @PlainText IS NOT NULL))
         THROW 51009, N'Document payload is invalid.', 1;
     IF NULLIF(LTRIM(RTRIM(@Title)),N'') IS NULL
@@ -229,11 +231,14 @@ BEGIN
             UPDATE social.ContentItem SET UpdatedAt=SYSUTCDATETIME() WHERE ContentID=@ContentID;
         END;
         INSERT INTO social.DocumentVersion
-            (ContentID,VersionNo,FileName,MimeType,FileBytes,PlainText)
-        VALUES (@ContentID,@VersionNo,@FileName,@MimeType,@FileBytes,@PlainText);
+            (ContentID,VersionNo,FileName,FileBytes,PlainText)
+        VALUES (@ContentID,@VersionNo,@FileName,@FileBytes,@PlainText);
         SET @DocumentVersionID = CONVERT(bigint,SCOPE_IDENTITY());
-        INSERT INTO ops.AuditEvent (ActorUserID,EventType,EntityType,EntityID)
-        VALUES (@AuthorUserID,'UPLOAD','DOCUMENT',@ContentID);
+        IF NOT EXISTS (SELECT 1 FROM social.DocumentVersion
+                       WHERE DocumentVersionID=@DocumentVersionID AND MimeType=@MimeType)
+            THROW 51008, N'Document MIME type does not match the file name.', 1;
+        INSERT INTO ops.AuditEvent (ActorUserID,EventType,EntityID)
+        VALUES (@AuthorUserID,'UPLOAD',@ContentID);
         COMMIT TRANSACTION;
         SELECT @ContentID AS ContentID,@DocumentVersionID AS DocumentVersionID;
     END TRY

@@ -56,18 +56,24 @@ BEGIN
         ContentID bigint NOT NULL,
         VersionNo int NOT NULL,
         FileName nvarchar(260) NULL,
-        MimeType varchar(127) NOT NULL,
+        MimeType AS CONVERT(varchar(127),
+            CASE
+                WHEN FileName IS NULL THEN 'text/plain'
+                WHEN LOWER(RIGHT(FileName,4)) = N'.pdf' THEN 'application/pdf'
+                WHEN LOWER(RIGHT(FileName,5)) = N'.docx' THEN
+                    'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+            END),
         FileBytes varbinary(max) NULL,
         PlainText nvarchar(max) NULL,
         CreatedAt datetime2(3) NOT NULL CONSTRAINT DF_DocumentVersion_CreatedAt DEFAULT (SYSUTCDATETIME()),
         CONSTRAINT FK_DocumentVersion_Content FOREIGN KEY (ContentID) REFERENCES social.DocumentDetail(ContentID),
         CONSTRAINT UQ_DocumentVersion_Number UNIQUE (ContentID, VersionNo),
         CONSTRAINT CK_DocumentVersion_Number CHECK (VersionNo > 0),
-        CONSTRAINT CK_DocumentVersion_MimeType CHECK (MimeType IN
-            ('text/plain','application/pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document')),
         CONSTRAINT CK_DocumentVersion_Payload CHECK
-            ((MimeType = 'text/plain' AND PlainText IS NOT NULL AND FileBytes IS NULL)
-             OR (MimeType <> 'text/plain' AND FileBytes IS NOT NULL AND PlainText IS NULL AND FileName IS NOT NULL)),
+            ((FileName IS NULL AND PlainText IS NOT NULL AND FileBytes IS NULL)
+             OR (FileName IS NOT NULL AND FileBytes IS NOT NULL AND PlainText IS NULL
+                 AND (LOWER(RIGHT(FileName,4)) = N'.pdf'
+                      OR LOWER(RIGHT(FileName,5)) = N'.docx'))),
         CONSTRAINT CK_DocumentVersion_Size CHECK
             (COALESCE(DATALENGTH(FileBytes),DATALENGTH(PlainText)) BETWEEN 1 AND 10485760)
     );

@@ -5,7 +5,6 @@ BEGIN
         AuditEventID bigint IDENTITY(1,1) NOT NULL CONSTRAINT PK_AuditEvent PRIMARY KEY,
         ActorUserID bigint NULL,
         EventType varchar(40) NOT NULL,
-        EntityType varchar(40) NOT NULL,
         EntityID bigint NOT NULL,
         CorrelationID uniqueidentifier NULL,
         Details nvarchar(max) NULL,

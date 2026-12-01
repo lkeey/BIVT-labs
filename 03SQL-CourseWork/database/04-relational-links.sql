@@ -14,6 +14,8 @@ BEGIN
         CONSTRAINT CK_MemberOf_Role CHECK ([Role] IN ('ADMIN','MODERATOR','MEMBER')),
         CONSTRAINT CK_MemberOf_Period CHECK (EndedAt IS NULL OR EndedAt >= JoinedAt),
         CONSTRAINT CK_MemberOf_Active CHECK (MemberStatus <> 'ACTIVE' OR EndedAt IS NULL),
+        CONSTRAINT CK_MemberOf_Left CHECK (MemberStatus <> 'LEFT' OR EndedAt IS NOT NULL),
+        CONSTRAINT CK_MemberOf_RoleActive CHECK (MemberStatus = 'ACTIVE' OR [Role] = 'MEMBER'),
         CONSTRAINT FK_MemberOf_User FOREIGN KEY (UserID) REFERENCES auth.UserAccount(UserID),
         CONSTRAINT FK_MemberOf_Community FOREIGN KEY (CommunityID) REFERENCES social.Community(CommunityID)
     );

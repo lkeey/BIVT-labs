@@ -45,8 +45,8 @@ BEGIN
             VALUES (@OwnerUserID,@Slug,@Name,@Description,@Visibility);
             SET @CommunityID = CONVERT(bigint,SCOPE_IDENTITY());
             SET @Created = 1;
-            INSERT INTO ops.AuditEvent (ActorUserID,EventType,EntityType,EntityID)
-            VALUES (@OwnerUserID,'COMMUNITY_CREATE','COMMUNITY',@CommunityID);
+            INSERT INTO ops.AuditEvent (ActorUserID,EventType,EntityID)
+            VALUES (@OwnerUserID,'COMMUNITY_CREATE',@CommunityID);
         END
         ELSE IF @ExistingStatus <> 'ACTIVE'
              OR @ExistingOwnerUserID <> @OwnerUserID OR @ExistingName <> @Name
@@ -129,8 +129,8 @@ BEGIN
                 WHERE MembershipID = @MembershipID;
                 SET @ResultStatus = 'ACTIVE';
                 SET @ResultRole = @CurrentRole;
-                INSERT INTO ops.AuditEvent (ActorUserID,EventType,EntityType,EntityID)
-                VALUES (@UserID,'MEMBERSHIP_JOIN','MEMBERSHIP',@MembershipID);
+                INSERT INTO ops.AuditEvent (ActorUserID,EventType,EntityID)
+                VALUES (@UserID,'MEMBERSHIP_JOIN',@MembershipID);
             END
             ELSE IF @CurrentStatus IN ('ACTIVE','PENDING')
             BEGIN
@@ -151,8 +151,8 @@ BEGIN
                 WHERE member.UserID = @UserID AND community.CommunityID = @CommunityID;
                 SET @MembershipID = CONVERT(bigint, SCOPE_IDENTITY());
                 SET @Created = 1;
-                INSERT INTO ops.AuditEvent (ActorUserID,EventType,EntityType,EntityID)
-                VALUES (@UserID,'MEMBERSHIP_REQUEST','MEMBERSHIP',@MembershipID);
+                INSERT INTO ops.AuditEvent (ActorUserID,EventType,EntityID)
+                VALUES (@UserID,'MEMBERSHIP_REQUEST',@MembershipID);
             END;
         END;
         COMMIT TRANSACTION;
@@ -262,8 +262,8 @@ BEGIN
             SET @Changed = 1;
         END;
         IF @Changed = 1
-            INSERT INTO ops.AuditEvent (ActorUserID,EventType,EntityType,EntityID)
-            VALUES (@ActorUserID,'MEMBERSHIP_SET','MEMBERSHIP',@MembershipID);
+            INSERT INTO ops.AuditEvent (ActorUserID,EventType,EntityID)
+            VALUES (@ActorUserID,'MEMBERSHIP_SET',@MembershipID);
         COMMIT TRANSACTION;
         SELECT @MembershipID AS MembershipID, @MemberStatus AS MemberStatus,
                @Role AS [Role];
@@ -323,8 +323,8 @@ BEGIN
             UPDATE social.MemberOf
             SET MemberStatus = 'LEFT', [Role] = 'MEMBER', EndedAt = SYSUTCDATETIME()
             WHERE MembershipID = @MembershipID;
-            INSERT INTO ops.AuditEvent (ActorUserID,EventType,EntityType,EntityID)
-            VALUES (@UserID,'MEMBERSHIP_LEFT','MEMBERSHIP',@MembershipID);
+            INSERT INTO ops.AuditEvent (ActorUserID,EventType,EntityID)
+            VALUES (@UserID,'MEMBERSHIP_LEFT',@MembershipID);
         END;
         COMMIT TRANSACTION;
         SELECT @MembershipID AS MembershipID, CAST('LEFT' AS varchar(8)) AS MemberStatus;
@@ -390,9 +390,8 @@ BEGIN
             IF @@ROWCOUNT > 0 SET @Changed = 1;
         END;
         IF @Changed = 1
-            INSERT INTO ops.AuditEvent (ActorUserID,EventType,EntityType,EntityID)
-            VALUES (@FollowerUserID,CASE WHEN @Enabled = 1 THEN 'FOLLOW' ELSE 'UNFOLLOW' END,
-                    'USER',@FollowedUserID);
+            INSERT INTO ops.AuditEvent (ActorUserID,EventType,EntityID)
+            VALUES (@FollowerUserID,CASE WHEN @Enabled = 1 THEN 'FOLLOW' ELSE 'UNFOLLOW' END,@FollowedUserID);
         COMMIT TRANSACTION;
         SELECT @Enabled AS IsFollowing;
     END TRY
@@ -479,9 +478,9 @@ BEGIN
             SET @Changed = 1;
         END;
         IF @Changed = 1
-            INSERT INTO ops.AuditEvent (ActorUserID,EventType,EntityType,EntityID)
+            INSERT INTO ops.AuditEvent (ActorUserID,EventType,EntityID)
             VALUES (@UserID,CASE WHEN @ReactionType IS NULL THEN 'REACTION_REMOVE'
-                                 ELSE 'REACTION_SET' END,'CONTENT',@ContentID);
+                                 ELSE 'REACTION_SET' END,@ContentID);
         COMMIT TRANSACTION;
         SELECT @ReactionType AS ReactionType;
     END TRY
@@ -555,8 +554,8 @@ BEGIN
         SET @ChangedRows = @@ROWCOUNT;
 
         IF @ChangedRows > 0
-            INSERT INTO ops.AuditEvent (ActorUserID,EventType,EntityType,EntityID)
-            VALUES (@ActorUserID,'MODERATE_HIDE','CONTENT',@ContentID);
+            INSERT INTO ops.AuditEvent (ActorUserID,EventType,EntityID)
+            VALUES (@ActorUserID,'MODERATE_HIDE',@ContentID);
         COMMIT TRANSACTION;
         SELECT @ContentID AS ContentID, CAST('HIDDEN' AS varchar(12)) AS ContentStatus,
                @ChangedRows AS ChangedRows;
