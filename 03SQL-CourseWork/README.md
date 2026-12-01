@@ -5,6 +5,41 @@
 Один учебный социальный граф содержит **две** SQL Graph таблицы: вершины
 пользователей и рёбра подписок. ИИ, RAG, векторов и фоновой индексации нет.
 
+## ER-схема SQL Server (3НФ)
+
+**14 реляционных таблиц и 2 графовые.** `Post` и `DocumentDetail` хранят
+сообщество. `CommentOn` хранит только ссылку на родительский пост: сообщество
+комментария определяется через него. `UserNode` и `Follows` образуют
+отдельный граф подписок.
+
+```mermaid
+erDiagram
+    direction LR
+    UserAccount ||--o| UserProfile : profile
+    UserAccount ||..o| ExternalIdentity : authentication
+    UserAccount ||..o{ Community : owns
+    UserAccount ||..o{ MemberOf : joins
+    Community ||..o{ MemberOf : members
+    UserAccount ||..o{ ContentItem : writes
+    ContentItem ||--o| Post : post
+    ContentItem ||--o| CommentOn : comment
+    ContentItem ||--o| DocumentDetail : document
+    Community ||..o{ Post : contains
+    Community ||..o{ DocumentDetail : contains
+    Post ||..o{ CommentOn : parent
+    Post ||..o{ PostRevision : versions
+    CommentOn ||..o{ CommentRevision : versions
+    DocumentDetail ||..o{ DocumentVersion : versions
+    UserAccount ||--o{ ReactTo : reacts
+    ContentItem ||--o{ ReactTo : receives
+    UserAccount o|..o{ AuditEvent : actor
+    UserAccount ||--|| UserNode : graph_projection
+    UserNode ||..o{ Follows : source
+    UserNode ||..o{ Follows : target
+```
+
+[Ключи и обоснование 3НФ по каждой таблице](docs/data-model.md).
+
 ## Компоненты
 
 - [database](database/README.md): схема, ограничения, процедуры и учебные данные.

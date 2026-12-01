@@ -56,27 +56,28 @@
 
 ```mermaid
 erDiagram
+    direction LR
     UserAccount ||--o| UserProfile : profile
-    UserAccount ||--o| ExternalIdentity : authentication
-    UserAccount ||--o{ Community : owns
-    UserAccount ||--o{ MemberOf : joins
-    Community ||--o{ MemberOf : members
-    UserAccount ||--o{ ContentItem : writes
+    UserAccount ||..o| ExternalIdentity : authentication
+    UserAccount ||..o{ Community : owns
+    UserAccount ||..o{ MemberOf : joins
+    Community ||..o{ MemberOf : members
+    UserAccount ||..o{ ContentItem : writes
     ContentItem ||--o| Post : post
     ContentItem ||--o| CommentOn : comment
     ContentItem ||--o| DocumentDetail : document
-    Community ||--o{ Post : contains
-    Community ||--o{ DocumentDetail : contains
-    Post ||--o{ CommentOn : parent
-    Post ||--o{ PostRevision : versions
-    CommentOn ||--o{ CommentRevision : versions
-    DocumentDetail ||--o{ DocumentVersion : versions
+    Community ||..o{ Post : contains
+    Community ||..o{ DocumentDetail : contains
+    Post ||..o{ CommentOn : parent
+    Post ||..o{ PostRevision : versions
+    CommentOn ||..o{ CommentRevision : versions
+    DocumentDetail ||..o{ DocumentVersion : versions
     UserAccount ||--o{ ReactTo : reacts
     ContentItem ||--o{ ReactTo : receives
-    UserAccount o|--o{ AuditEvent : actor
+    UserAccount o|..o{ AuditEvent : actor
     UserAccount ||--|| UserNode : graph_projection
-    UserNode ||--o{ Follows : source
-    UserNode ||--o{ Follows : target
+    UserNode ||..o{ Follows : source
+    UserNode ||..o{ Follows : target
 ```
 
 [Исполняемая схема и установка](../database/README.md).
