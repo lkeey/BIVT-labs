@@ -13,6 +13,19 @@ BEGIN TRY
     BEGIN TRANSACTION;
     IF (SELECT COUNT(*) FROM sys.tables WHERE is_node=1 OR is_edge=1) <> 2
         THROW 51400, 'Expected exactly two graph tables.', 1;
+    IF OBJECT_ID(N'auth.ExternalIdentity',N'U') IS NOT NULL
+        THROW 51425, 'The external identity table is part of the old schema.', 1;
+    DECLARE @TestUID nvarchar(128)=CONCAT(N'smoke-web-',NEWID());
+    DECLARE @SignedIn TABLE (UserID bigint);
+    INSERT INTO @SignedIn EXEC auth.usp_GetOrCreateFirebaseUser @TestUID,N'old@example.invalid',N'Учебный пользователь';
+    INSERT INTO @SignedIn EXEC auth.usp_GetOrCreateFirebaseUser @TestUID,N'new@example.invalid',N'Изменённое имя';
+    IF (SELECT COUNT(*) FROM @SignedIn) <> 2
+        OR (SELECT COUNT(DISTINCT UserID) FROM @SignedIn) <> 1
+        OR NOT EXISTS (
+            SELECT 1 FROM auth.UserProfile AS profile
+            JOIN @SignedIn AS signedIn ON signedIn.UserID=profile.UserID
+            WHERE profile.DisplayName=N'Учебный пользователь')
+        THROW 51426, 'Web sign-in must reuse the original SQL user and profile.', 1;
     DECLARE @Suffix nvarchar(36)=CONVERT(nvarchar(36),NEWID()), @Author bigint, @Reader bigint,
             @Community bigint, @Post bigint, @Comment bigint, @Document bigint;
     INSERT INTO auth.UserAccount(Login,EmailNormalized)

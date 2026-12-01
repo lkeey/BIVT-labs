@@ -40,9 +40,10 @@ go run .
 
 Сервер проверяет RS256-подпись по опубликованным ключам Google, `aud`, `iss`,
 срок действия и время входа. Затем `accounts:lookup` проверяет блокировку и
-отзыв токена. Ошибка Firebase закрывает доступ. Только проверенный UID
-передаётся в `auth.usp_GetOrCreateFirebaseUser`; числовой ID из запроса
-никогда не задаёт личность вызывающего.
+отзыв токена. Ошибка проверки закрывает доступ. В SQL Server процедура
+`auth.usp_GetOrCreateFirebaseUser` вычисляет служебный `Login` из проверенного
+UID и получает `UserID` из `auth.UserAccount`. `lkeey-db` используется
+для файлов документов.
 
 ### Хранилище документов
 
@@ -72,35 +73,7 @@ npx -y firebase-tools@latest emulators:start --only firestore --project demo-cou
 В соседнем терминале из каталога backend:
 
 ```sh
-FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 COURSEWORK_FIRESTORE_TEST_PROJECT=demo-coursework go test -run '^TestFirestoreDocumentStorageEmulatorUnsigned-токены Firebase emulator намеренно не принимаются production API.
-Для независимой демонстрации Firebase используйте `web/public/firebase-demo.html`.
-Публичный API пока не заявляется настроенным: `backendReady` остаётся false
-до проверки реального размещения. Состояние провайдера и доменов необходимо
-проверить владельцу в Firebase Console перед показом преподавателю.
-
-## Поведение
-
-- CRUD сообществ, членство, подписки, посты, комментарии, реакции и модерация.
-- Документы сохраняются сразу, возвращают `201` и `processingStatus: READY`.
-  Для загрузки файлов в версии на SQL Server настройте Cloud Firestore или Cloud Storage.
-- Публикация возвращает `contentId` и `revisionId`.
-- `social.usp_BuildRecommendationFeed` строит ленту из доступных материалов
-  по подпискам, членству и времени; ответы RAG отсутствуют.
-- Приватность проверяется SQL при каждом чтении и скачивании.
-
-## Проверки
-
-```sh
-go test ./...
-go vet ./...
-go build ./...
-python3 ../tools/verify_contract.py
-```
-
-Unit-тесты проверяют удаление AI-маршрутов, обязательность авторизации,
-Firebase-подпись, чужой проект, просроченные/отозванные токены и блокировку.
-Они не заменяют запуск SQL и настоящий Google popup.
- -v
+FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 COURSEWORK_FIRESTORE_TEST_PROJECT=demo-coursework go test -run '^TestFirestoreDocumentStorageEmulator$' -v
 ```
 
 Для учебного показа откройте [тестовый PDF в Firebase Console](https://console.firebase.google.com/project/lkeey-db/firestore/databases/-default-/data/~2Fdocuments~2F00000000000000000000000000000001).

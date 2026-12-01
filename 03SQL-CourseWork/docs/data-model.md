@@ -26,7 +26,6 @@
 |---|---|
 | `auth.UserAccount` | `UserID`, `Login` и `EmailNormalized` отдельно → идентификаторы, хеш пароля, статус и даты аккаунта. |
 | `auth.UserProfile` | `UserID` (PK/FK) → имя для показа, биография, видимость и дата изменения. |
-| `auth.ExternalIdentity` | `FirebaseUID` и `UserID` отдельно → привязка текущего Firebase-проекта и дата её создания; обе стороны уникальны. |
 | `social.Community` | `CommunityID` и `Slug` отдельно → владелец, название, описание, видимость, статус и дата создания. |
 | `social.MemberOf` | `MembershipID` → пользователь, сообщество, статус, роль и период конкретного членства. Пара `(UserID, CommunityID)` уникальна только среди незавершённых членств, не среди исторических. |
 | `social.ContentItem` | `ContentID` → тип, автор, состояние и даты материала. |
@@ -39,7 +38,7 @@
 | `social.ReactTo` | `(UserID, ContentID)` → тип реакции и дата. Ни пользователь, ни материал сами по себе не определяют реакцию. |
 | `ops.AuditEvent` | `AuditEventID` → пользователь, код события, ID цели, корреляция, время и необязательные детали события. JSON трактуется как единое содержимое события, не как источник данных о пользователях или материалах. |
 
-Итого **14 реляционных таблиц и 2 графовые**. У графа `UserNode` идентифицируется
+Итого **13 реляционных таблиц и 2 графовые**. У графа `UserNode` идентифицируется
 по `UserID`, а `Follows` хранит направленную пару узлов и дату подписки.
 Уникальный индекс на паре запрещает дубликаты, edge constraint ограничивает
 типы концов, триггер запрещает подписку на себя.
@@ -84,7 +83,6 @@
 erDiagram
     direction LR
     UserAccount ||--o| UserProfile : profile
-    UserAccount ||..o| ExternalIdentity : authentication
     UserAccount ||..o{ Community : owns
     UserAccount ||..o{ MemberOf : joins
     Community ||..o{ MemberOf : members

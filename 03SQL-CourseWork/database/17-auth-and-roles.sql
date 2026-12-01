@@ -1,24 +1,8 @@
-/* Firebase UID, not email, binds a verified external identity to a SQL user. */
+/* Web sign-in reuses the service login in UserAccount. */
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
-GO
-
-IF OBJECT_ID(N'auth.ExternalIdentity',N'U') IS NULL
-BEGIN
-    CREATE TABLE auth.ExternalIdentity
-    (
-        FirebaseUID nvarchar(128) COLLATE Latin1_General_100_BIN2 NOT NULL
-            CONSTRAINT PK_ExternalIdentity PRIMARY KEY,
-        UserID bigint NOT NULL
-            CONSTRAINT UQ_ExternalIdentity_User UNIQUE,
-        CreatedAt datetime2(3) NOT NULL
-            CONSTRAINT DF_ExternalIdentity_CreatedAt DEFAULT SYSUTCDATETIME(),
-        CONSTRAINT FK_ExternalIdentity_User
-            FOREIGN KEY (UserID) REFERENCES auth.UserAccount(UserID),
-        CONSTRAINT CK_ExternalIdentity_UID CHECK
-            (LEN(FirebaseUID) BETWEEN 1 AND 128)
-    );
-END;
+IF OBJECT_ID(N'auth.ExternalIdentity',N'U') IS NOT NULL
+    THROW 51225, N'Run migrations/remove-external-identity.sql before updating API sign-in.', 1;
 GO
 
 /* Call only after Firebase Admin verifies signature, issuer, audience and expiry. */
@@ -35,34 +19,38 @@ BEGIN
     IF @DisplayName IS NOT NULL AND LEN(@DisplayName)>120
         THROW 51221, N'Display name is too long.', 1;
 
-    /* Provider email may change or be unverified, so it never merges accounts. */
+    /* The existing fb-* service login is stable across provider email changes. */
     DECLARE @Hash varchar(64)=CONVERT(varchar(64),
         HASHBYTES('SHA2_256',CONVERT(varbinary(max),@FirebaseUID)),2);
-    DECLARE @UserID bigint, @Status varchar(12);
+    DECLARE @Login nvarchar(80)=CONCAT(N'fb-',@Hash);
+    DECLARE @ServiceEmail nvarchar(254)=CONCAT(@Login,N'@identity.invalid');
+    DECLARE @UserID bigint, @Status varchar(12),
+            @StoredLogin nvarchar(80), @StoredEmail nvarchar(254);
     BEGIN TRY
         BEGIN TRANSACTION;
-        SELECT @UserID=UserID
-        FROM auth.ExternalIdentity WITH (UPDLOCK,HOLDLOCK)
-        WHERE FirebaseUID=@FirebaseUID;
+        SELECT @UserID=UserID, @Status=AccountStatus,
+               @StoredLogin=Login, @StoredEmail=EmailNormalized
+        FROM auth.UserAccount WITH (UPDLOCK,HOLDLOCK)
+        WHERE Login=@Login;
         IF @UserID IS NULL
         BEGIN
             INSERT INTO auth.UserAccount(Login,EmailNormalized,AccountStatus)
-            VALUES (CONCAT(N'fb-',@Hash),
-                    CONCAT(N'fb-',@Hash,N'@identity.invalid'),'ACTIVE');
+            VALUES (@Login,@ServiceEmail,'ACTIVE');
             SET @UserID=CONVERT(bigint,SCOPE_IDENTITY());
             INSERT INTO auth.UserProfile(UserID,DisplayName,ProfileVisibility)
             VALUES (@UserID,
                     COALESCE(NULLIF(LTRIM(RTRIM(@DisplayName)),N''),
                              CONCAT(N'Пользователь ',LEFT(@Hash,8))),
                     'PUBLIC');
-            INSERT INTO auth.ExternalIdentity(FirebaseUID,UserID)
-            VALUES (@FirebaseUID,@UserID);
+        END
+        ELSE
+        BEGIN
+            IF CONVERT(varbinary(160),@StoredLogin) <> CONVERT(varbinary(160),@Login)
+               OR CONVERT(varbinary(508),@StoredEmail) <> CONVERT(varbinary(508),@ServiceEmail)
+                THROW 51223, N'Service login is already in use.', 1;
+            IF @Status <> 'ACTIVE'
+                THROW 51222, N'Account is not active.', 1;
         END;
-        SELECT @Status=AccountStatus
-        FROM auth.UserAccount WITH (UPDLOCK,HOLDLOCK)
-        WHERE UserID=@UserID;
-        IF @Status <> 'ACTIVE'
-            THROW 51222, N'Account is not active.', 1;
         COMMIT TRANSACTION;
         SELECT @UserID AS UserID;
     END TRY

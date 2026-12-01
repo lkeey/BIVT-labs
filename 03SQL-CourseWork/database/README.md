@@ -2,7 +2,7 @@
 
 Основная реализация рассчитана на SQL Server 2025. В ней **14 обычных таблиц и ровно 2 графовые**:
 
-- `auth`: `UserAccount`, `UserProfile`, `ExternalIdentity` (Firebase UID → пользователь).
+- `auth`: `UserAccount`, `UserProfile`.
 - `social`: `Community`, `ContentItem`, `Post`, `CommentOn`, `PostRevision`, `CommentRevision`, `DocumentDetail`, `DocumentVersion`, `MemberOf`, `ReactTo`.
 - `ops`: `AuditEvent`.
 - Граф: `social.UserNode AS NODE`, `social.Follows AS EDGE`. Узел создаётся триггером при регистрации пользователя. Все остальные связи реализованы FK и JOIN.
@@ -44,7 +44,7 @@ sqlcmd -S localhost,1433 -U sa -d CourseworkRelational -C -b -i database/tests/s
 | `11-demo.sql` | Необязательные данные и пример двухшагового MATCH |
 | `12-social-api.sql` | Сообщества, членства, подписки, реакции, модерация |
 | `14-authorized-reads.sql`, `15-api-reads.sql` | Чтение с проверкой доступа |
-| `17-auth-and-roles.sql` | Firebase identity mapping и роль API |
+| `17-auth-and-roles.sql` | Вход через служебный логин и роль API |
 
 ## Контракты и поведение
 
@@ -55,6 +55,14 @@ sqlcmd -S localhost,1433 -U sa -d CourseworkRelational -C -b -i database/tests/s
 - `social.usp_BuildRecommendationFeed` возвращает `(Rank, ContentID, Kind, Score, ReasonCode, ReasonText, CommunityID, AuthorUserID)`. Сначала авторы с подпиской, затем собственные/присоединённые сообщества, затем свежие материалы; время и ID дают стабильную сортировку. Источником служит актуальный ACL, а не сохранённый результат рекомендаций.
 - Приватное сообщество недоступно постороннему; BLOCKED/BANNED запрещает чтение даже публичного сообщества. Владелец может публиковать без отдельной записи членства.
 - SQL хранит введённый текст в `nvarchar(max)` и ключи загруженных файлов в `StorageObjectKey`. Для прежних PDF/DOCX поддерживается чтение оригинала из `FileBytes`. MIME вычисляется по имени файла, размер и SHA-256 для содержимого в SQL вычисляются при чтении. [Пример показа](../backend/README.md#хранилище-документов).
-- `coursework_api` имеет права выполнения процедур, а не прямой доступ к таблицам. Проверку Firebase ID token выполняет сервер; UID передаётся в `auth.usp_GetOrCreateFirebaseUser` только после проверки.
+- Роль `coursework_api` даёт доступ к процедурам. Для входа через сайт сервер проверяет токен и вызывает `auth.usp_GetOrCreateFirebaseUser`. Процедура находит пользователя по служебному `Login` в `auth.UserAccount`. В T-SQL-сценариях используйте `UserID`.
 
 `postgres/` сохранён как отдельный альтернативный вариант, не как автоматически взаимозаменяемая реализация API SQL Server. Ограничения и статус сравнения описаны в его README.
+
+## Переход с предыдущей версии
+
+Если в существующей базе есть `auth.ExternalIdentity`, остановите API и
+сделайте резервную копию. Выполните [миграцию](migrations/remove-external-identity.sql)
+через `sqlcmd -b`, затем повторно примените `17-auth-and-roles.sql` и запустите
+API. Миграция удаляет старую таблицу только после проверки, что каждый
+привязанный аккаунт по-прежнему определяется по своему служебному логину.

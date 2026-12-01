@@ -7,7 +7,7 @@
 
 ## Модели базы данных
 
-[Полная схема SQL Server · все 16 таблиц](architecture/database-model.svg) ·
+[Полная схема SQL Server · все 15 таблиц](architecture/database-model.svg) ·
 [Обозначения на схемах](architecture/README.md) ·
 [Ключи и обоснование 3НФ](docs/data-model.md)
 
