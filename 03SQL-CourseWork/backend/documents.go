@@ -236,9 +236,13 @@ func (s *server) saveDocument(w http.ResponseWriter, r *http.Request, p principa
 		sql.Named("MimeType", mssql.VarChar(input.mimeType)),
 	}
 	var objectKey string
-	if input.mimeType == "image/png" || input.mimeType == "image/jpeg" {
+	if s.db.isPostgres() && strings.HasPrefix(input.mimeType, "image/") {
+		problem(w, http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA", "Изображения доступны в версии на SQL Server")
+		return
+	}
+	if len(input.file) > 0 && !s.db.isPostgres() {
 		var ok bool
-		objectKey, ok = s.uploadDocumentImage(w, r, p, communityID, existingContentID, input)
+		objectKey, ok = s.uploadDocumentFile(w, r, p, communityID, existingContentID, input)
 		if !ok {
 			return
 		}
@@ -254,8 +258,8 @@ func (s *server) saveDocument(w http.ResponseWriter, r *http.Request, p principa
 		if objectKey != "" && documentSaveRejected(err) {
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
 			defer cancel()
-			if s.imageStorage.remove(ctx, objectKey) != nil {
-				s.logger.Warn("failed to remove image after rejected document save")
+			if s.documentStorage.remove(ctx, objectKey) != nil {
+				s.logger.Warn("failed to remove file after rejected document save")
 			}
 		}
 		s.sqlProblem(w, err)
@@ -267,10 +271,10 @@ func (s *server) saveDocument(w http.ResponseWriter, r *http.Request, p principa
 	})
 }
 
-func (s *server) uploadDocumentImage(w http.ResponseWriter, r *http.Request, p principal,
+func (s *server) uploadDocumentFile(w http.ResponseWriter, r *http.Request, p principal,
 	communityID int64, contentID *int64, input documentInput) (string, bool) {
-	if s.imageStorage == nil {
-		problem(w, http.StatusServiceUnavailable, "IMAGE_STORAGE_UNAVAILABLE", "Загрузка изображений сейчас недоступна")
+	if s.documentStorage == nil {
+		problem(w, http.StatusServiceUnavailable, "DOCUMENT_STORAGE_UNAVAILABLE", "Загрузка файлов сейчас недоступна")
 		return "", false
 	}
 	var allowed bool
@@ -285,9 +289,9 @@ func (s *server) uploadDocumentImage(w http.ResponseWriter, r *http.Request, p p
 		s.sqlProblem(w, err)
 		return "", false
 	}
-	key, err := s.imageStorage.upload(r.Context(), input.mimeType, input.file)
+	key, err := s.documentStorage.upload(r.Context(), input.mimeType, input.file)
 	if err != nil {
-		problem(w, http.StatusServiceUnavailable, "IMAGE_STORAGE_UNAVAILABLE", "Не удалось сохранить изображение")
+		problem(w, http.StatusServiceUnavailable, "DOCUMENT_STORAGE_UNAVAILABLE", "Не удалось сохранить файл")
 		return "", false
 	}
 	return key, true
@@ -323,9 +327,13 @@ func (s *server) getDocumentFile(w http.ResponseWriter, r *http.Request, p princ
 	var mimeType string
 	var digest, fileBytes []byte
 	var plainText sql.NullString
+	fields := []any{&versionID, &name, &mimeType, &sizeBytes, &digest, &fileBytes, &plainText}
+	if !s.db.isPostgres() {
+		fields = append(fields, &objectKey)
+	}
 	err := s.db.QueryRowContext(r.Context(), "social.usp_GetDocumentFile",
 		sql.Named("UserID", p.userID), sql.Named("ContentID", id),
-	).Scan(&versionID, &name, &mimeType, &sizeBytes, &digest, &fileBytes, &plainText, &objectKey)
+	).Scan(fields...)
 	if err != nil {
 		s.sqlProblem(w, err)
 		return
@@ -348,20 +356,26 @@ func (s *server) getDocumentFile(w http.ResponseWriter, r *http.Request, p princ
 		body = fileBytes
 		extension = ".docx"
 	case "image/png", "image/jpeg":
-		if s.imageStorage == nil || !objectKey.Valid {
-			problem(w, http.StatusServiceUnavailable, "IMAGE_STORAGE_UNAVAILABLE", "Изображение сейчас недоступно")
-			return
-		}
-		body, err = s.imageStorage.read(r.Context(), objectKey.String)
-		if err != nil {
-			problem(w, http.StatusServiceUnavailable, "IMAGE_STORAGE_UNAVAILABLE", "Не удалось получить изображение")
-			return
-		}
 		extension = ".png"
 		if mimeType == "image/jpeg" {
 			extension = ".jpg"
 		}
 	default:
+		problem(w, http.StatusNotFound, "NOT_FOUND", "Файл недоступен")
+		return
+	}
+	if objectKey.Valid {
+		if s.documentStorage == nil {
+			problem(w, http.StatusServiceUnavailable, "DOCUMENT_STORAGE_UNAVAILABLE", "Хранилище файлов сейчас недоступно")
+			return
+		}
+		body, err = s.documentStorage.read(r.Context(), objectKey.String)
+		if err != nil {
+			problem(w, http.StatusServiceUnavailable, "DOCUMENT_STORAGE_UNAVAILABLE", "Не удалось получить файл")
+			return
+		}
+	}
+	if len(body) == 0 {
 		problem(w, http.StatusNotFound, "NOT_FOUND", "Файл недоступен")
 		return
 	}

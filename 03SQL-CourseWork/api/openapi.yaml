@@ -489,7 +489,7 @@ paths:
     post:
       tags: [Documents]
       summary: Загрузить PDF, DOCX, PNG, JPEG или ввести текст
-      description: До 10 MiB на каноническом сервере. PNG/JPEG доступны при настроенном Firebase Storage. Сервер проверяет формат и право на публикацию.
+      description: До 10 MiB на каноническом сервере. В версии на SQL Server для загрузки файлов требуется Firebase Storage. Сервер проверяет формат и право на публикацию.
       x-sql-operation: social.usp_SaveDocumentVersion
       x-implementation-status: implemented
       requestBody:
@@ -531,7 +531,7 @@ paths:
     post:
       tags: [Documents]
       summary: Заменить содержимое своего документа новой версией
-      description: PNG/JPEG доступны при настроенном Firebase Storage.
+      description: В версии на SQL Server отправленный файл сохраняется в Firebase Storage.
       x-sql-operation: social.usp_SaveDocumentVersion
       x-implementation-status: implemented
       requestBody:
@@ -558,7 +558,7 @@ paths:
       summary: Скачать текущую версию документа или изображения
       description: |
         Сервер проверяет текущий доступ в SQL перед скачиванием.
-        Для PNG/JPEG он читает закрытый объект Firebase Storage и возвращает его содержимое.
+        Для версии с ключом объекта сервер получает файл из закрытого Firebase Storage.
         Текст выдаётся как UTF-8 text/plain.
       x-sql-operation: social.usp_GetDocumentFile
       x-implementation-status: implemented
@@ -654,7 +654,7 @@ components:
     Conflict: { description: Конфликт текущего состояния, content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } } }
     TooLarge: { description: Документ превышает предел данного развёртывания, content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } } }
     UnsupportedMedia: { description: Неподдерживаемый тип или содержимое файла, content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } } }
-    RetryLater: { description: Зависимость временно недоступна или загрузка изображений не настроена, content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+    RetryLater: { description: Зависимость временно недоступна или хранилище файлов не настроено, content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } } }
   schemas:
     Id:
       type: string
@@ -774,7 +774,7 @@ components:
         communityId: { $ref: '#/components/schemas/Id' }
         authorUserId: { $ref: '#/components/schemas/Id' }
         title: { type: string }
-        mimeType: { type: string, enum: [text/plain, application/pdf, application/vnd.openxmlformats-officedocument.wordprocessingml.document] }
+        mimeType: { type: string, enum: [text/plain, application/pdf, application/vnd.openxmlformats-officedocument.wordprocessingml.document, image/png, image/jpeg] }
         versionNo: { type: integer, minimum: 1 }
         processingStatus: { type: string, enum: [READY] }
     FeedItem:

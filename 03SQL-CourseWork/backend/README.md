@@ -17,8 +17,8 @@ PostgreSQL остаётся совместимым демонстрационн�
 | `POSTGRES_DSN` или `DATABASE_URL` | Альтернатива SQL Server; не задавайте оба типа БД одновременно |
 | `FIREBASE_PROJECT_ID` | `bivt-labs-sql-coursework` для существующего проекта |
 | `FIREBASE_WEB_API_KEY` | Публичный Web API key того же проекта из `web/public/config.js` |
-| `FIREBASE_STORAGE_BUCKET` | Имя закрытого bucket Firebase для PNG/JPEG, без префикса `gs://`. Переменная необязательна |
-| `STORAGE_EMULATOR_HOST` | Локальный адрес Storage Emulator без схемы URL, например `127.0.0.1:9199` |
+| `FIREBASE_STORAGE_BUCKET` | Имя закрытого bucket Firebase для загрузки файлов в версии на SQL Server, без префикса `gs://` |
+| `STORAGE_EMULATOR_HOST` | Локальный адрес Storage Emulator, например `127.0.0.1:9199` |
 | `CORS_ORIGIN` | Точный HTTPS origin сайта; локально `http://localhost:8080` |
 | `ADDR` / `PORT` | Адрес API; локально `ADDR=:8081`, чтобы не занять порт сайта |
 | `MAX_DOCUMENT_BYTES` | От 1 до 10485760, по умолчанию 10 МиБ; учитывайте лимит хостинга |
@@ -42,11 +42,12 @@ go run .
 передаётся в `auth.usp_GetOrCreateFirebaseUser`; числовой ID из запроса
 никогда не задаёт личность вызывающего.
 
-### Хранилище изображений
+### Хранилище документов
 
-PNG/JPEG загружаются через форму документов. После проверки авторства и прав
-на запись Go сохраняет изображение в bucket. SQL хранит ключ объекта в версии
-документа. Скачивание каждого файла начинается с проверки прав в SQL.
+В версии на SQL Server форма документов отправляет PDF, DOCX, PNG и JPEG
+в Firebase Storage через Go API. Соответствующая версия хранит ключ объекта.
+Текст, введённый в форму, хранится в SQL. Скачивание файла начинается
+с проверки доступа в SQL.
 
 Для облака включите Cloud Storage for Firebase на тарифе Blaze и укажите имя
 закрытого bucket. Backend использует Application Default Credentials. Для
@@ -71,9 +72,20 @@ npx -y firebase-tools@latest emulators:start --only storage --project demo-cours
 STORAGE_EMULATOR_HOST=127.0.0.1:9199 COURSEWORK_STORAGE_TEST_BUCKET=demo-coursework.appspot.com go test -run '^TestFirebaseStorageEmulator$' -v
 ```
 
-Для ручной проверки из приложения укажите этот же `STORAGE_EMULATOR_HOST`
-и `FIREBASE_STORAGE_BUCKET=demo-coursework.appspot.com` перед запуском Go API.
-Вход в приложение использует настройки Firebase Authentication проекта.
+Для показа из приложения укажите этот же `STORAGE_EMULATOR_HOST`
+и `FIREBASE_STORAGE_BUCKET=demo-coursework.appspot.com` перед запуском Go API
+с учебной SQL Server. Войдите в приложение, выберите сообщество, загрузите
+PDF и скачайте его. В SQL Server выполните:
+
+```sql
+SELECT TOP (1) FileName, MimeType, StorageObjectKey, DATALENGTH(FileBytes) AS BytesInSql
+FROM social.DocumentVersion
+WHERE StorageObjectKey IS NOT NULL
+ORDER BY DocumentVersionID DESC;
+```
+
+Для загруженного PDF результат покажет ключ `documents/…` и `NULL` в
+`BytesInSql`. По этому ключу файл лежит в Storage Emulator.
 
 Unsigned-токены Firebase emulator намеренно не принимаются production API.
 Для независимой демонстрации Firebase используйте `web/public/firebase-demo.html`.
@@ -85,7 +97,7 @@ Unsigned-токены Firebase emulator намеренно не принимаю
 
 - CRUD сообществ, членство, подписки, посты, комментарии, реакции и модерация.
 - Документы сохраняются сразу, возвращают `201` и `processingStatus: READY`.
-  PDF/DOCX и текст хранятся в SQL. PNG/JPEG доступны при настроенном Firebase Storage.
+  Для загрузки файлов в версии на SQL Server настройте Firebase Storage.
 - Публикация возвращает `contentId` и `revisionId`.
 - `social.usp_BuildRecommendationFeed` строит ленту из доступных материалов
   по подпискам, членству и времени; ответы RAG отсутствуют.

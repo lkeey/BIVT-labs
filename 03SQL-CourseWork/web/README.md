@@ -42,9 +42,9 @@ unsigned emulator-токены. Firebase emulator в этом PR не подме
 
 ## Hosting
 
-Форма документов принимает PNG/JPEG, если у API настроен Firebase Storage.
-Приложение загружает и скачивает картинки через API с авторизацией.
-[Настройка bucket и эмулятора](../backend/README.md#хранилище-изображений).
+В версии на SQL Server форма документов загружает PDF, DOCX, PNG и JPEG
+через API с авторизацией и настроенным Firebase Storage.
+[Настройка bucket и эмулятора](../backend/README.md#хранилище-документов).
 
 `firebase.json` публикует только `public/`. В репозитории есть ссылка на
 [существующий сайт](https://bivt-labs-sql-coursework.web.app/), но эта ветка

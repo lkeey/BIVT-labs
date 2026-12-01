@@ -162,7 +162,7 @@ BEGIN
 END;
 GO
 
-/* Check permission before the API sends an image to Storage. */
+/* Check permission before the API sends a file to Storage. */
 CREATE OR ALTER PROCEDURE social.usp_CheckDocumentUpload
     @AuthorUserID bigint,
     @CommunityID bigint,
@@ -181,7 +181,7 @@ BEGIN
 END;
 GO
 
-/* Preserve the version together with its SQL payload or private image key. */
+/* Preserve the version together with its SQL payload or private object key. */
 CREATE OR ALTER PROCEDURE social.usp_SaveDocumentVersion
     @AuthorUserID bigint,
     @CommunityID bigint,
@@ -204,10 +204,10 @@ BEGIN
     SET @FileName = NULLIF(@FileName,N'');
     IF (@MimeType = 'text/plain' AND
         (NULLIF(@PlainText,N'') IS NULL OR @FileBytes IS NOT NULL OR @FileName IS NOT NULL OR @StorageObjectKey IS NOT NULL))
-       OR (@MimeType IN ('image/png','image/jpeg') AND
-           (@StorageObjectKey IS NULL OR @FileBytes IS NOT NULL OR @PlainText IS NOT NULL))
-       OR (@MimeType NOT IN ('text/plain','image/png','image/jpeg') AND
-           (@FileBytes IS NULL OR @PlainText IS NOT NULL OR @StorageObjectKey IS NOT NULL))
+       OR (@MimeType <> 'text/plain' AND
+           (@PlainText IS NOT NULL
+            OR (@StorageObjectKey IS NOT NULL AND @FileBytes IS NOT NULL)
+            OR (@StorageObjectKey IS NULL AND (@FileBytes IS NULL OR @MimeType IN ('image/png','image/jpeg')))))
         THROW 51009, N'Document payload is invalid.', 1;
     IF NULLIF(LTRIM(RTRIM(@Title)),N'') IS NULL
         THROW 51009, N'Document title is required.', 1;

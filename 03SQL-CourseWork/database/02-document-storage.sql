@@ -23,10 +23,11 @@ BEGIN
             OR (StorageObjectKey IS NULL AND FileName IS NOT NULL AND FileBytes IS NOT NULL AND PlainText IS NULL
                 AND (LOWER(RIGHT(FileName,4)) = N''.pdf'' OR LOWER(RIGHT(FileName,5)) = N''.docx''))
             OR (StorageObjectKey IS NOT NULL AND FileName IS NOT NULL AND FileBytes IS NULL AND PlainText IS NULL
-                AND (LOWER(RIGHT(FileName,4)) IN (N''.png'',N''.jpg'') OR LOWER(RIGHT(FileName,5)) = N''.jpeg'')
-                AND DATALENGTH(StorageObjectKey) = 39
-                AND LEFT(StorageObjectKey,7) COLLATE Latin1_General_100_BIN2 = ''images/''
-                AND SUBSTRING(StorageObjectKey,8,32) COLLATE Latin1_General_100_BIN2 NOT LIKE ''%[^0-9a-f]%'')
+                AND (LOWER(RIGHT(FileName,4)) IN (N''.pdf'',N''.png'',N''.jpg'')
+                     OR LOWER(RIGHT(FileName,5)) IN (N''.docx'',N''.jpeg''))
+                AND DATALENGTH(StorageObjectKey) = 42
+                AND LEFT(StorageObjectKey,10) COLLATE Latin1_General_100_BIN2 = ''documents/''
+                AND SUBSTRING(StorageObjectKey,11,32) COLLATE Latin1_General_100_BIN2 NOT LIKE ''%[^0-9a-f]%'')
         ),
         CONSTRAINT CK_DocumentVersion_Size CHECK
             (StorageObjectKey IS NOT NULL OR COALESCE(DATALENGTH(FileBytes),DATALENGTH(PlainText)) BETWEEN 1 AND 10485760);');

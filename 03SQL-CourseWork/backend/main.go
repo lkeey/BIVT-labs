@@ -24,7 +24,7 @@ type server struct {
 	logger           *slog.Logger
 	origin           string
 	maxDocumentBytes int64
-	imageStorage     *firebaseImageStorage
+	documentStorage  *firebaseDocumentStorage
 }
 
 func main() {
@@ -60,10 +60,10 @@ func main() {
 	}
 
 	authClient := newFirebaseTokenVerifier(projectID, firebaseAPIKey)
-	var imageStorage *firebaseImageStorage
+	var documentStorage *firebaseDocumentStorage
 	if bucket := os.Getenv("FIREBASE_STORAGE_BUCKET"); bucket != "" {
 		var err error
-		imageStorage, err = newFirebaseImageStorage(context.Background(), bucket)
+		documentStorage, err = newFirebaseDocumentStorage(context.Background(), bucket)
 		if err != nil {
 			logger.Error("Firebase Storage initialization failed", "error", err)
 			os.Exit(1)
@@ -89,7 +89,7 @@ func main() {
 	}
 	db.SetConnMaxLifetime(30 * time.Minute)
 	s := &server{db: db, auth: authClient, logger: logger, origin: origin,
-		maxDocumentBytes: maxDocumentBytes, imageStorage: imageStorage}
+		maxDocumentBytes: maxDocumentBytes, documentStorage: documentStorage}
 	addr := os.Getenv("ADDR")
 	if addr == "" {
 		port := os.Getenv("PORT")

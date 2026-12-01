@@ -88,14 +88,11 @@ LANGUAGE sql STABLE AS $$
    AND auth.can_read_community(p_userid,p.communityid)
    AND (d.documentstatus='READY' OR a.userid=p_userid);
 $$;
--- The added result column requires replacing the old function. apply.sh restores grants in the same transaction.
-DROP FUNCTION IF EXISTS social.usp_getdocumentfile(bigint,bigint);
-CREATE FUNCTION social.usp_getdocumentfile(p_userid bigint,p_contentid bigint)
+CREATE OR REPLACE FUNCTION social.usp_getdocumentfile(p_userid bigint,p_contentid bigint)
 RETURNS TABLE(documentversionid bigint,filename text,mimetype text,sizebytes bigint,sha256 bytea,
- filebytes bytea,plaintext text,storageobjectkey text)
+ filebytes bytea,plaintext text)
 LANGUAGE sql STABLE AS $$
- SELECT v.documentversionid,v.filename::text,v.mimetype::text,v.sizebytes,v.sha256,v.filebytes,v.plaintext,
-   v.storageobjectkey::text
+ SELECT v.documentversionid,v.filename::text,v.mimetype::text,v.sizebytes,v.sha256,v.filebytes,v.plaintext
  FROM social.accessible_content(p_userid) a JOIN social.documentdetail d ON d.contentid=a.contentid
  JOIN social.documentversion v ON v.contentid=a.contentid AND v.iscurrent
  WHERE a.contentid=p_contentid AND a.kind='DOCUMENT' AND d.documentstatus='READY' AND v.uploadstatus='STORED';

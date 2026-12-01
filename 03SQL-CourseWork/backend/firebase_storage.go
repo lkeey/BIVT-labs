@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"strings"
 	"time"
 
 	"golang.org/x/oauth2/google"
@@ -19,28 +20,36 @@ import (
 
 const storageScope = "https://www.googleapis.com/auth/devstorage.read_write"
 
-var imageObjectKey = regexp.MustCompile(`^images/[0-9a-f]{32}$`)
+var documentObjectKey = regexp.MustCompile(`^documents/[0-9a-f]{32}$`)
 var storageBucketName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{1,220}[a-z0-9]$`)
 
-type firebaseImageStorage struct {
+type firebaseDocumentStorage struct {
 	bucket string
 	base   string
 	client *http.Client
 }
 
-func newFirebaseImageStorage(ctx context.Context, bucket string) (*firebaseImageStorage, error) {
+func newFirebaseDocumentStorage(ctx context.Context, bucket string) (*firebaseDocumentStorage, error) {
 	if !storageBucketName.MatchString(bucket) {
 		return nil, fmt.Errorf("invalid Firebase Storage bucket name")
 	}
 	base := "https://storage.googleapis.com"
 	var client *http.Client
 	if emulator := os.Getenv("STORAGE_EMULATOR_HOST"); emulator != "" {
-		host, _, err := net.SplitHostPort(emulator)
-		ip := net.ParseIP(host)
-		if err != nil || (host != "localhost" && (ip == nil || !ip.IsLoopback())) {
-			return nil, fmt.Errorf("STORAGE_EMULATOR_HOST must be a loopback host and port")
+		if !strings.Contains(emulator, "://") {
+			emulator = "http://" + emulator
 		}
-		base = "http://" + emulator
+		endpoint, err := url.Parse(emulator)
+		if err != nil || endpoint.Scheme != "http" || endpoint.User != nil ||
+			endpoint.Port() == "" || (endpoint.Path != "" && endpoint.Path != "/") ||
+			endpoint.RawQuery != "" || endpoint.ForceQuery || endpoint.Fragment != "" {
+			return nil, fmt.Errorf("STORAGE_EMULATOR_HOST must be a loopback HTTP address with a port")
+		}
+		host := endpoint.Hostname()
+		if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
+			return nil, fmt.Errorf("STORAGE_EMULATOR_HOST must use a loopback host")
+		}
+		base = "http://" + endpoint.Host
 		client = &http.Client{}
 	} else {
 		var err error
@@ -51,13 +60,13 @@ func newFirebaseImageStorage(ctx context.Context, bucket string) (*firebaseImage
 	}
 	client.Timeout = 20 * time.Second
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return &firebaseImageStorage{bucket: bucket, base: base, client: client}, nil
+	return &firebaseDocumentStorage{bucket: bucket, base: base, client: client}, nil
 }
 
-func (s *firebaseImageStorage) upload(ctx context.Context, contentType string, data []byte) (string, error) {
+func (s *firebaseDocumentStorage) upload(ctx context.Context, contentType string, data []byte) (string, error) {
 	var random [16]byte
 	_, _ = rand.Read(random[:])
-	key := "images/" + hex.EncodeToString(random[:])
+	key := "documents/" + hex.EncodeToString(random[:])
 	query := url.Values{"uploadType": {"media"}, "name": {key}, "ifGenerationMatch": {"0"}}
 	endpoint := s.base + "/upload/storage/v1/b/" + url.PathEscape(s.bucket) + "/o?" + query.Encode()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(data))
@@ -77,9 +86,9 @@ func (s *firebaseImageStorage) upload(ctx context.Context, contentType string, d
 	return key, nil
 }
 
-func (s *firebaseImageStorage) objectRequest(ctx context.Context, method, key string) (*http.Response, error) {
-	if !imageObjectKey.MatchString(key) {
-		return nil, fmt.Errorf("invalid image object key")
+func (s *firebaseDocumentStorage) objectRequest(ctx context.Context, method, key string) (*http.Response, error) {
+	if !documentObjectKey.MatchString(key) {
+		return nil, fmt.Errorf("invalid document object key")
 	}
 	endpoint := s.base + "/storage/v1/b/" + url.PathEscape(s.bucket) + "/o/" + url.PathEscape(key)
 	if method == http.MethodGet {
@@ -92,7 +101,7 @@ func (s *firebaseImageStorage) objectRequest(ctx context.Context, method, key st
 	return s.client.Do(req)
 }
 
-func (s *firebaseImageStorage) read(ctx context.Context, key string) ([]byte, error) {
+func (s *firebaseDocumentStorage) read(ctx context.Context, key string) ([]byte, error) {
 	resp, err := s.objectRequest(ctx, http.MethodGet, key)
 	if err != nil {
 		return nil, err
@@ -103,12 +112,12 @@ func (s *firebaseImageStorage) read(ctx context.Context, key string) ([]byte, er
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, hardMaxDocumentBytes+1))
 	if err != nil || len(data) == 0 || int64(len(data)) > hardMaxDocumentBytes {
-		return nil, fmt.Errorf("storage image could not be read")
+		return nil, fmt.Errorf("storage document could not be read")
 	}
 	return data, nil
 }
 
-func (s *firebaseImageStorage) remove(ctx context.Context, key string) error {
+func (s *firebaseDocumentStorage) remove(ctx context.Context, key string) error {
 	resp, err := s.objectRequest(ctx, http.MethodDelete, key)
 	if err != nil {
 		return err
