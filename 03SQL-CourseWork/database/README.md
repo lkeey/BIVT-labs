@@ -1,6 +1,6 @@
 # SQL Server: реляционная модель и один граф подписок
 
-Основная реализация рассчитана на SQL Server 2025. В ней **14 обычных таблиц и ровно 2 графовые**:
+Основная реализация рассчитана на SQL Server 2025. В ней **13 реляционных таблиц и ровно 2 графовые**:
 
 - `auth`: `UserAccount`, `UserProfile`.
 - `social`: `Community`, `ContentItem`, `Post`, `CommentOn`, `PostRevision`, `CommentRevision`, `DocumentDetail`, `DocumentVersion`, `MemberOf`, `ReactTo`.
