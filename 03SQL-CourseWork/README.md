@@ -29,6 +29,9 @@ erDiagram
     Post ||..o{ CommentOn : parent
     Post ||..o{ PostRevision : versions
     CommentOn ||..o{ CommentRevision : versions
+    DocumentVersion {
+        varchar StorageObjectKey "Путь к файлу в Firebase Storage"
+    }
     DocumentDetail ||..o{ DocumentVersion : versions
     UserAccount ||--o{ ReactTo : reacts
     ContentItem ||--o{ ReactTo : receives
@@ -39,6 +42,23 @@ erDiagram
 ```
 
 [Ключи и обоснование 3НФ по каждой таблице](docs/data-model.md).
+
+## Хранение документов
+
+Все новые файлы документов (PDF, DOCX, PNG, JPEG), загруженные в версии на
+SQL Server, хранятся в Firebase Storage. SQL Server хранит имя файла, номер
+версии и ключ объекта `StorageObjectKey`. Текст, введённый в форму, и
+содержимое прежних версий остаются в SQL Server.
+
+[Firebase Storage проекта `lkeey-db`](https://console.firebase.google.com/project/lkeey-db/storage) ·
+[Настройка и пример для защиты](backend/README.md#хранилище-документов).
+
+```mermaid
+flowchart LR
+    API["Go API"] -->|"Файл документа"| Storage[("Firebase Storage")]
+    API -->|"Имя, номер версии и ключ"| SQL[("SQL Server: social.DocumentVersion")]
+    SQL -.->|StorageObjectKey| Storage
+```
 
 ## Компоненты
 
@@ -56,7 +76,7 @@ erDiagram
 Новая схема предназначена для новой пустой учебной базы. Старую базу не удалять:
 старые графовые связи и документы требуют отдельной проверенной миграции.
 Скрипты останавливаются при обнаружении несовместимой старой схемы.
-Сами документы сохраняются в реляционной модели, а не удаляются вместе с RAG.
+При переходе сохраняются записи документов и ранее загруженные файлы.
 Изменение исходников и PR не означают, что действующая база или сайт обновлены.
 
 ## Проверки

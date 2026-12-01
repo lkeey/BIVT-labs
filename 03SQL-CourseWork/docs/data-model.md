@@ -94,6 +94,9 @@ erDiagram
     Post ||..o{ CommentOn : parent
     Post ||..o{ PostRevision : versions
     CommentOn ||..o{ CommentRevision : versions
+    DocumentVersion {
+        varchar StorageObjectKey "Путь к файлу в Firebase Storage"
+    }
     DocumentDetail ||..o{ DocumentVersion : versions
     UserAccount ||--o{ ReactTo : reacts
     ContentItem ||--o{ ReactTo : receives
