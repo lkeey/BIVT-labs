@@ -3,17 +3,23 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
+	"image"
+	_ "image/jpeg"
+	_ "image/png"
 	"io"
 	"mime"
 	"mime/multipart"
 	"net/http"
 	"path/filepath"
 	"strings"
+	"time"
 	"unicode/utf16"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	mssql "github.com/microsoft/go-mssqldb"
 )
 
@@ -112,6 +118,17 @@ func readDocumentInput(w http.ResponseWriter, r *http.Request, maxBytes int64) (
 		}
 		extension := strings.ToLower(filepath.Ext(input.fileName))
 		switch extension {
+		case ".png", ".jpg", ".jpeg":
+			expectedFormat := "jpeg"
+			if extension == ".png" {
+				expectedFormat = "png"
+			}
+			_, format, err := image.DecodeConfig(bytes.NewReader(input.file))
+			if err != nil || format != expectedFormat {
+				problem(w, http.StatusUnsupportedMediaType, "INVALID_IMAGE", "Содержимое не соответствует формату PNG или JPEG")
+				return documentInput{}, false
+			}
+			input.mimeType = "image/" + format
 		case ".pdf":
 			if !bytes.HasPrefix(input.file, []byte("%PDF-")) {
 				problem(w, http.StatusUnsupportedMediaType, "INVALID_PDF", "Файл не похож на PDF")
@@ -125,7 +142,7 @@ func readDocumentInput(w http.ResponseWriter, r *http.Request, maxBytes int64) (
 			}
 			input.mimeType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 		default:
-			problem(w, http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA", "Поддерживаются PDF и DOCX")
+			problem(w, http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA", "Поддерживаются PDF, DOCX, PNG и JPEG")
 			return documentInput{}, false
 		}
 	default:
@@ -134,6 +151,10 @@ func readDocumentInput(w http.ResponseWriter, r *http.Request, maxBytes int64) (
 	}
 	if strings.TrimSpace(input.title) == "" || len(utf16.Encode([]rune(input.title))) > 250 {
 		problem(w, http.StatusBadRequest, "INVALID_TITLE", "Название обязательно и не длиннее 250 символов")
+		return documentInput{}, false
+	}
+	if len(utf16.Encode([]rune(input.fileName))) > 260 {
+		problem(w, http.StatusBadRequest, "INVALID_FILENAME", "Имя файла не должно превышать 260 символов")
 		return documentInput{}, false
 	}
 	if input.text != nil {
@@ -208,15 +229,35 @@ func (s *server) saveDocument(w http.ResponseWriter, r *http.Request, p principa
 	if len(input.file) > 0 {
 		fileBytes = input.file
 	}
-	var contentID, versionID int64
-	err := s.db.QueryRowContext(r.Context(), "social.usp_SaveDocumentVersion",
+	args := []any{
 		sql.Named("AuthorUserID", p.userID), sql.Named("CommunityID", communityID),
 		sql.Named("ContentID", existingContentID),
 		sql.Named("Title", input.title), sql.Named("FileName", input.fileName),
 		sql.Named("MimeType", mssql.VarChar(input.mimeType)),
-		sql.Named("FileBytes", fileBytes), sql.Named("PlainText", plainText),
-	).Scan(&contentID, &versionID)
+	}
+	var objectKey string
+	if input.mimeType == "image/png" || input.mimeType == "image/jpeg" {
+		var ok bool
+		objectKey, ok = s.uploadDocumentImage(w, r, p, communityID, existingContentID, input)
+		if !ok {
+			return
+		}
+		fileBytes = nil
+	}
+	args = append(args, sql.Named("FileBytes", fileBytes), sql.Named("PlainText", plainText))
+	if objectKey != "" {
+		args = append(args, sql.Named("StorageObjectKey", mssql.VarChar(objectKey)))
+	}
+	var contentID, versionID int64
+	err := s.db.QueryRowContext(r.Context(), "social.usp_SaveDocumentVersion", args...).Scan(&contentID, &versionID)
 	if err != nil {
+		if objectKey != "" && documentSaveRejected(err) {
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
+			defer cancel()
+			if s.imageStorage.remove(ctx, objectKey) != nil {
+				s.logger.Warn("failed to remove image after rejected document save")
+			}
+		}
 		s.sqlProblem(w, err)
 		return
 	}
@@ -226,27 +267,69 @@ func (s *server) saveDocument(w http.ResponseWriter, r *http.Request, p principa
 	})
 }
 
+func (s *server) uploadDocumentImage(w http.ResponseWriter, r *http.Request, p principal,
+	communityID int64, contentID *int64, input documentInput) (string, bool) {
+	if s.imageStorage == nil {
+		problem(w, http.StatusServiceUnavailable, "IMAGE_STORAGE_UNAVAILABLE", "Загрузка изображений сейчас недоступна")
+		return "", false
+	}
+	var allowed bool
+	err := s.db.QueryRowContext(r.Context(), "social.usp_CheckDocumentUpload",
+		sql.Named("AuthorUserID", p.userID), sql.Named("CommunityID", communityID),
+		sql.Named("ContentID", contentID)).Scan(&allowed)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && !allowed) {
+		problem(w, http.StatusForbidden, "FORBIDDEN", "Нет права сохранить документ в этом сообществе")
+		return "", false
+	}
+	if err != nil {
+		s.sqlProblem(w, err)
+		return "", false
+	}
+	key, err := s.imageStorage.upload(r.Context(), input.mimeType, input.file)
+	if err != nil {
+		problem(w, http.StatusServiceUnavailable, "IMAGE_STORAGE_UNAVAILABLE", "Не удалось сохранить изображение")
+		return "", false
+	}
+	return key, true
+}
+
+// Keep the object if the database response was lost after a possible COMMIT.
+func documentSaveRejected(err error) bool {
+	var pgError *pgconn.PgError
+	if errors.As(err, &pgError) {
+		switch pgError.Code {
+		case "42501", "22023", "23505", "23514", "40001", "40P01":
+			return true
+		}
+	}
+	var numbered interface{ SQLErrorNumber() int32 }
+	if errors.As(err, &numbered) {
+		switch numbered.SQLErrorNumber() {
+		case 547, 1205, 2601, 2627, 51007, 51008, 51009, 51010, 51011, 51019:
+			return true
+		}
+	}
+	return false
+}
+
 func (s *server) getDocumentFile(w http.ResponseWriter, r *http.Request, p principal) {
 	id, ok := pathID(w, r, "documentId")
 	if !ok {
 		return
 	}
-	var versionID, sizeBytes int64
-	var name sql.NullString
+	var versionID int64
+	var sizeBytes sql.NullInt64
+	var name, objectKey sql.NullString
 	var mimeType string
 	var digest, fileBytes []byte
 	var plainText sql.NullString
 	err := s.db.QueryRowContext(r.Context(), "social.usp_GetDocumentFile",
 		sql.Named("UserID", p.userID), sql.Named("ContentID", id),
-	).Scan(&versionID, &name, &mimeType, &sizeBytes, &digest, &fileBytes, &plainText)
+	).Scan(&versionID, &name, &mimeType, &sizeBytes, &digest, &fileBytes, &plainText, &objectKey)
 	if err != nil {
 		s.sqlProblem(w, err)
 		return
 	}
-	_ = versionID
-	_ = name
-	_ = sizeBytes
-	_ = digest
 	var body []byte
 	var extension string
 	switch mimeType {
@@ -264,6 +347,20 @@ func (s *server) getDocumentFile(w http.ResponseWriter, r *http.Request, p princ
 	case "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
 		body = fileBytes
 		extension = ".docx"
+	case "image/png", "image/jpeg":
+		if s.imageStorage == nil || !objectKey.Valid {
+			problem(w, http.StatusServiceUnavailable, "IMAGE_STORAGE_UNAVAILABLE", "Изображение сейчас недоступно")
+			return
+		}
+		body, err = s.imageStorage.read(r.Context(), objectKey.String)
+		if err != nil {
+			problem(w, http.StatusServiceUnavailable, "IMAGE_STORAGE_UNAVAILABLE", "Не удалось получить изображение")
+			return
+		}
+		extension = ".png"
+		if mimeType == "image/jpeg" {
+			extension = ".jpg"
+		}
 	default:
 		problem(w, http.StatusNotFound, "NOT_FOUND", "Файл недоступен")
 		return

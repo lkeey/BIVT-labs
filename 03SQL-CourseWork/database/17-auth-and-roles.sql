@@ -96,6 +96,7 @@ GRANT EXECUTE ON OBJECT::social.usp_GetPost TO coursework_api;
 GRANT EXECUTE ON OBJECT::social.usp_ListComments TO coursework_api;
 GRANT EXECUTE ON OBJECT::social.usp_GetComment TO coursework_api;
 GRANT EXECUTE ON OBJECT::social.usp_SaveDocumentVersion TO coursework_api;
+GRANT EXECUTE ON OBJECT::social.usp_CheckDocumentUpload TO coursework_api;
 GRANT EXECUTE ON OBJECT::social.usp_ListDocuments TO coursework_api;
 GRANT EXECUTE ON OBJECT::social.usp_GetDocument TO coursework_api;
 GRANT EXECUTE ON OBJECT::social.usp_GetDocumentFile TO coursework_api;

@@ -215,23 +215,47 @@ BEGIN
  contentid:=v_content;revisionid:=v_revision;RETURN NEXT;
 END;
 $$;
+CREATE OR REPLACE FUNCTION social.usp_checkdocumentupload(p_authoruserid bigint,p_communityid bigint,p_contentid bigint)
+RETURNS TABLE(canupload boolean) LANGUAGE sql STABLE AS $$
+ SELECT true WHERE auth.can_write_community(p_authoruserid,p_communityid)
+   AND (p_contentid IS NULL OR EXISTS (
+     SELECT 1 FROM social.accessible_content(p_authoruserid) a
+     WHERE a.contentid=p_contentid AND a.kind='DOCUMENT'
+       AND a.communityid=p_communityid AND a.authoruserid=p_authoruserid
+   ));
+$$;
+
+-- Remove the old overload so eight-argument callers resolve to the defaulted new signature.
+DROP FUNCTION IF EXISTS social.usp_savedocumentversion(bigint,bigint,bigint,text,text,text,bytea,text);
 CREATE OR REPLACE FUNCTION social.usp_savedocumentversion(p_authoruserid bigint,p_communityid bigint,
- p_contentid bigint,p_title text,p_filename text,p_mimetype text,p_filebytes bytea,p_plaintext text)
+ p_contentid bigint,p_title text,p_filename text,p_mimetype text,p_filebytes bytea,p_plaintext text,
+ p_storageobjectkey text DEFAULT NULL)
 RETURNS TABLE(contentid bigint,documentversionid bigint)
 LANGUAGE plpgsql AS $$
 DECLARE v_content bigint;v_no integer;v_size bigint;v_digest bytea;
 BEGIN
  PERFORM 1 FROM social.community WHERE communityid=p_communityid FOR UPDATE;
  IF NOT auth.can_write_community(p_authoruserid,p_communityid) THEN RAISE EXCEPTION 'Upload forbidden' USING ERRCODE='42501'; END IF;
- IF p_mimetype NOT IN ('text/plain','application/pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document')
-    OR NULLIF(btrim(p_title),'') IS NULL
-    OR (p_mimetype='text/plain' AND (p_plaintext IS NULL OR p_filebytes IS NOT NULL))
-    OR (p_mimetype<>'text/plain' AND (p_filebytes IS NULL OR p_plaintext IS NOT NULL OR p_filename IS NULL)) THEN
+ IF p_mimetype IS NULL OR p_mimetype NOT IN
+    ('text/plain','application/pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+     'image/png','image/jpeg') OR NULLIF(btrim(p_title),'') IS NULL THEN
     RAISE EXCEPTION 'Invalid document payload' USING ERRCODE='22023';
  END IF;
- v_size:=coalesce(octet_length(p_filebytes),octet_length(p_plaintext));
- IF v_size NOT BETWEEN 1 AND 10485760 THEN RAISE EXCEPTION 'Document size out of bounds' USING ERRCODE='22023'; END IF;
- v_digest:=CASE WHEN p_filebytes IS NOT NULL THEN sha256(p_filebytes) ELSE sha256(convert_to(p_plaintext,'UTF8')) END;
+ IF p_mimetype IN ('image/png','image/jpeg') THEN
+   IF p_storageobjectkey IS NULL OR p_storageobjectkey COLLATE "C" !~ '^images/[0-9a-f]{32}$'
+      OR NULLIF(btrim(p_filename),'') IS NULL OR p_filebytes IS NOT NULL OR p_plaintext IS NOT NULL THEN
+     RAISE EXCEPTION 'Invalid image reference' USING ERRCODE='22023';
+   END IF;
+ ELSE
+   IF p_storageobjectkey IS NOT NULL
+      OR (p_mimetype='text/plain' AND (p_plaintext IS NULL OR p_filebytes IS NOT NULL))
+      OR (p_mimetype<>'text/plain' AND (p_filebytes IS NULL OR p_plaintext IS NOT NULL OR p_filename IS NULL)) THEN
+     RAISE EXCEPTION 'Invalid document payload' USING ERRCODE='22023';
+   END IF;
+   v_size:=coalesce(octet_length(p_filebytes),octet_length(p_plaintext));
+   IF v_size NOT BETWEEN 1 AND 10485760 THEN RAISE EXCEPTION 'Document size out of bounds' USING ERRCODE='22023'; END IF;
+   v_digest:=CASE WHEN p_filebytes IS NOT NULL THEN sha256(p_filebytes) ELSE sha256(convert_to(p_plaintext,'UTF8')) END;
+ END IF;
  IF p_contentid IS NULL THEN
    INSERT INTO social.contentitem(kind,contentstatus,publishedat)
    VALUES('DOCUMENT','PUBLISHED',now()) RETURNING social.contentitem.contentid INTO v_content;
@@ -250,8 +274,8 @@ BEGIN
    UPDATE social.documentversion SET iscurrent=false WHERE social.documentversion.contentid=v_content AND iscurrent;
    UPDATE social.documentdetail SET title=p_title,documentstatus='READY' WHERE social.documentdetail.contentid=v_content;
  END IF;
- INSERT INTO social.documentversion(contentid,versionno,filename,mimetype,filebytes,plaintext,sizebytes,sha256)
- VALUES(v_content,v_no,p_filename,p_mimetype,p_filebytes,p_plaintext,v_size,v_digest)
+ INSERT INTO social.documentversion(contentid,versionno,filename,mimetype,filebytes,plaintext,sizebytes,sha256,storageobjectkey)
+ VALUES(v_content,v_no,p_filename,p_mimetype,p_filebytes,p_plaintext,v_size,v_digest,p_storageobjectkey)
  RETURNING social.documentversion.documentversionid INTO documentversionid;
  INSERT INTO ops.auditevent(actoruserid,eventtype,entitytype,entityid)
  VALUES (p_authoruserid,'UPLOAD','DOCUMENT',v_content);

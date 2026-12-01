@@ -31,6 +31,22 @@ jobs:
       - name: Vet API
         working-directory: 03SQL-CourseWork/backend
         run: go vet ./...
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Round trip with Firebase Storage Emulator
+        working-directory: 03SQL-CourseWork/backend
+        env:
+          STORAGE_EMULATOR_HOST: 127.0.0.1:9199
+          COURSEWORK_STORAGE_TEST_BUCKET: demo-coursework.appspot.com
+        run: >-
+          npx --yes firebase-tools@15.37.0 emulators:exec --only storage
+          --project demo-coursework --config ../web/firebase.json
+          "go test -run '^TestFirebaseStorageEmulator$' -v"
 
   contract-and-syntax:
     runs-on: ubuntu-latest

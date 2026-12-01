@@ -34,6 +34,7 @@ sqlcmd -S localhost,1433 -U sa -d CourseworkRelational -C -b -i database/tests/s
 | `00-create-schemas.sql` | Защита старой БД, схемы auth/social/ops |
 | `01-social-nodes.sql` | Обычные таблицы пользователей, сообществ, материалов (историческое имя файла) |
 | `02-content.sql` | Редакции постов/комментариев, документы и оригинальные версии |
+| `02-document-storage.sql` | Приватные ключи PNG/JPEG в версиях документов |
 | `03-follow-graph.sql` | Единственный граф подписок, ограничения и триггеры |
 | `04-relational-links.sql` | Реляционные членства и реакции |
 | `05-audit.sql`, `06-indexes.sql` | Аудит, уникальность, индексы |
@@ -49,10 +50,11 @@ sqlcmd -S localhost,1433 -U sa -d CourseworkRelational -C -b -i database/tests/s
 
 - `social.usp_PublishContent` возвращает `(ContentID, RevisionID)`.
 - `social.usp_SaveDocumentVersion` возвращает `(ContentID, DocumentVersionID)`; чтение документов также находится в `social`.
+- `social.usp_CheckDocumentUpload` проверяет право на публикацию и авторство до обращения к Firebase Storage. Процедура сохранения повторяет проверку внутри транзакции.
 - `social.usp_RevokeContentAccess` скрывает/помечает удалённым материал, не уничтожая оригинальные файлы и историю. Удаление поста скрывает комментарии.
 - `social.usp_BuildRecommendationFeed` возвращает `(Rank, ContentID, Kind, Score, ReasonCode, ReasonText, CommunityID, AuthorUserID)`. Сначала авторы с подпиской, затем собственные/присоединённые сообщества, затем свежие материалы; время и ID дают стабильную сортировку. Источником служит актуальный ACL, а не сохранённый результат рекомендаций.
 - Приватное сообщество недоступно постороннему; BLOCKED/BANNED запрещает чтение даже публичного сообщества. Владелец может публиковать без отдельной записи членства.
-- Документы PDF/DOCX сохраняются в `varbinary(max)`, текстовые в `nvarchar(max)`, MIME вычисляется по расширению имени файла, а размер и SHA-256 при выдаче берутся из содержимого. Готовы сразу после сохранения; `ProcessingStatus=READY` оставлен в ответе чтения для совместимости API. OCR, векторного поиска, RAG, chunks, AI-диалогов, outbox и фонового индексатора нет.
+- SQL хранит PDF/DOCX в `varbinary(max)`, текст в `nvarchar(max)` и приватные ключи PNG/JPEG в `StorageObjectKey`. Байты PNG/JPEG находятся в Firebase Storage. MIME вычисляется по имени файла, размер и SHA-256 для содержимого в SQL вычисляются при чтении. `ProcessingStatus=READY` доступен после сохранения версии.
 - `coursework_api` имеет права выполнения процедур, а не прямой доступ к таблицам. Проверку Firebase ID token выполняет сервер; UID передаётся в `auth.usp_GetOrCreateFirebaseUser` только после проверки.
 
 `postgres/` сохранён как отдельный альтернативный вариант, не как автоматически взаимозаменяемая реализация API SQL Server. Ограничения и статус сравнения описаны в его README.

@@ -49,7 +49,7 @@ WHERE NOT EXISTS (SELECT 1 FROM social.CommentRevision AS newer
                   WHERE newer.ContentID = v.ContentID AND newer.RevisionNo > v.RevisionNo);
 GO
 CREATE OR ALTER VIEW social.vCurrentDocumentVersion AS
-SELECT DocumentVersionID, ContentID, VersionNo, FileName, MimeType, FileBytes, PlainText, CreatedAt
+SELECT DocumentVersionID, ContentID, VersionNo, FileName, MimeType, FileBytes, PlainText, CreatedAt, StorageObjectKey
 FROM social.DocumentVersion AS v
 WHERE NOT EXISTS (SELECT 1 FROM social.DocumentVersion AS newer
                   WHERE newer.ContentID = v.ContentID AND newer.VersionNo > v.VersionNo);

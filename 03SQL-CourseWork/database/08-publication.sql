@@ -162,7 +162,26 @@ BEGIN
 END;
 GO
 
-/* Store the original payload and its immutable versions; no OCR or indexing. */
+/* Check permission before the API sends an image to Storage. */
+CREATE OR ALTER PROCEDURE social.usp_CheckDocumentUpload
+    @AuthorUserID bigint,
+    @CommunityID bigint,
+    @ContentID bigint = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT CAST(1 AS bit) AS CanUpload
+    FROM auth.fn_UserCanWriteCommunity(@AuthorUserID,@CommunityID)
+    WHERE @ContentID IS NULL OR EXISTS
+    (
+        SELECT 1 FROM social.vAccessibleContent AS document
+        WHERE document.UserID=@AuthorUserID AND document.AuthorUserID=@AuthorUserID
+          AND document.ContentID=@ContentID AND document.CommunityID=@CommunityID AND document.Kind='DOCUMENT'
+    );
+END;
+GO
+
+/* Preserve the version together with its SQL payload or private image key. */
 CREATE OR ALTER PROCEDURE social.usp_SaveDocumentVersion
     @AuthorUserID bigint,
     @CommunityID bigint,
@@ -171,27 +190,31 @@ CREATE OR ALTER PROCEDURE social.usp_SaveDocumentVersion
     @FileName nvarchar(260) = NULL,
     @MimeType varchar(127),
     @FileBytes varbinary(max) = NULL,
-    @PlainText nvarchar(max) = NULL
+    @PlainText nvarchar(max) = NULL,
+    @StorageObjectKey varchar(80) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
     IF NOT EXISTS (SELECT 1 FROM auth.fn_UserCanWriteCommunity(@AuthorUserID,@CommunityID))
         THROW 51007, N'Uploader cannot publish in the community.', 1;
-    IF @MimeType IS NULL OR @MimeType NOT IN ('text/plain','application/pdf',
+    IF @MimeType IS NULL OR @MimeType NOT IN ('text/plain','application/pdf','image/png','image/jpeg',
         'application/vnd.openxmlformats-officedocument.wordprocessingml.document')
         THROW 51008, N'Unsupported document MIME type.', 1;
     SET @FileName = NULLIF(@FileName,N'');
     IF (@MimeType = 'text/plain' AND
-        (NULLIF(@PlainText,N'') IS NULL OR @FileBytes IS NOT NULL OR @FileName IS NOT NULL))
-       OR (@MimeType <> 'text/plain' AND (@FileBytes IS NULL OR @PlainText IS NOT NULL))
+        (NULLIF(@PlainText,N'') IS NULL OR @FileBytes IS NOT NULL OR @FileName IS NOT NULL OR @StorageObjectKey IS NOT NULL))
+       OR (@MimeType IN ('image/png','image/jpeg') AND
+           (@StorageObjectKey IS NULL OR @FileBytes IS NOT NULL OR @PlainText IS NOT NULL))
+       OR (@MimeType NOT IN ('text/plain','image/png','image/jpeg') AND
+           (@FileBytes IS NULL OR @PlainText IS NOT NULL OR @StorageObjectKey IS NOT NULL))
         THROW 51009, N'Document payload is invalid.', 1;
     IF NULLIF(LTRIM(RTRIM(@Title)),N'') IS NULL
         THROW 51009, N'Document title is required.', 1;
     IF @MimeType <> 'text/plain' AND NULLIF(LTRIM(RTRIM(@FileName)),N'') IS NULL
         THROW 51009, N'File name is required.', 1;
     DECLARE @SizeBytes bigint = COALESCE(DATALENGTH(@FileBytes),DATALENGTH(@PlainText));
-    IF @SizeBytes IS NULL OR @SizeBytes < 1 OR @SizeBytes > 10485760
+    IF @StorageObjectKey IS NULL AND (@SizeBytes IS NULL OR @SizeBytes < 1 OR @SizeBytes > 10485760)
         THROW 51010, N'Document size must be between 1 byte and 10 MiB.', 1;
 
     DECLARE @VersionNo int, @DocumentVersionID bigint,
@@ -231,8 +254,8 @@ BEGIN
             UPDATE social.ContentItem SET UpdatedAt=SYSUTCDATETIME() WHERE ContentID=@ContentID;
         END;
         INSERT INTO social.DocumentVersion
-            (ContentID,VersionNo,FileName,FileBytes,PlainText)
-        VALUES (@ContentID,@VersionNo,@FileName,@FileBytes,@PlainText);
+            (ContentID,VersionNo,FileName,FileBytes,PlainText,StorageObjectKey)
+        VALUES (@ContentID,@VersionNo,@FileName,@FileBytes,@PlainText,@StorageObjectKey);
         SET @DocumentVersionID = CONVERT(bigint,SCOPE_IDENTITY());
         IF NOT EXISTS (SELECT 1 FROM social.DocumentVersion
                        WHERE DocumentVersionID=@DocumentVersionID AND MimeType=@MimeType)

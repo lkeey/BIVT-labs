@@ -488,8 +488,8 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
     post:
       tags: [Documents]
-      summary: Загрузить PDF/DOCX или ввести текст
-      description: Канонический сервер принимает до 10 MiB; публичный хостинг может задать меньший лимит. MIME и содержимое проверяются сервером.
+      summary: Загрузить PDF, DOCX, PNG, JPEG или ввести текст
+      description: До 10 MiB на каноническом сервере. PNG/JPEG доступны при настроенном Firebase Storage. Сервер проверяет формат и право на публикацию.
       x-sql-operation: social.usp_SaveDocumentVersion
       x-implementation-status: implemented
       requestBody:
@@ -531,6 +531,7 @@ paths:
     post:
       tags: [Documents]
       summary: Заменить содержимое своего документа новой версией
+      description: PNG/JPEG доступны при настроенном Firebase Storage.
       x-sql-operation: social.usp_SaveDocumentVersion
       x-implementation-status: implemented
       requestBody:
@@ -554,11 +555,11 @@ paths:
       - $ref: '#/components/parameters/DocumentId'
     get:
       tags: [Documents]
-      summary: Скачать текущий текст, PDF или DOCX
+      summary: Скачать текущую версию документа или изображения
       description: |
-        social.usp_GetDocumentFile проверяет текущий доступ, опубликованный
-        статус и READY для актуальной версии перед возвратом FileBytes или PlainText.
-        Текстовый документ выдаётся как UTF-8 text/plain.
+        Сервер проверяет текущий доступ в SQL перед скачиванием.
+        Для PNG/JPEG он читает закрытый объект Firebase Storage и возвращает его содержимое.
+        Текст выдаётся как UTF-8 text/plain.
       x-sql-operation: social.usp_GetDocumentFile
       x-implementation-status: implemented
       responses:
@@ -573,10 +574,15 @@ paths:
               schema: { type: string, format: binary }
             application/vnd.openxmlformats-officedocument.wordprocessingml.document:
               schema: { type: string, format: binary }
+            image/png:
+              schema: { type: string, format: binary }
+            image/jpeg:
+              schema: { type: string, format: binary }
             text/plain:
               schema: { type: string }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/RetryLater' }
   /v1/feed:
     get:
       tags: [Feed]
@@ -639,7 +645,7 @@ components:
             required: [title, file]
             properties:
               title: { type: string, minLength: 1, maxLength: 250 }
-              file: { type: string, format: binary, description: PDF или DOCX; до 10 MiB на каноническом сервере, с возможным меньшим пределом при публичном размещении }
+              file: { type: string, format: binary, description: PDF, DOCX, PNG или JPEG размером до 10 MiB. Хостинг может задать меньший предел. }
   responses:
     BadRequest: { description: Некорректные входные данные, content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } } }
     Unauthorized: { description: Нет действительного Firebase ID token, content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } } }
@@ -647,8 +653,8 @@ components:
     NotFound: { description: Объект отсутствует или недоступен, content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } } }
     Conflict: { description: Конфликт текущего состояния, content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } } }
     TooLarge: { description: Документ превышает предел данного развёртывания, content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } } }
-    UnsupportedMedia: { description: Поддерживаются text/plain, PDF и DOCX, content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } } }
-    RetryLater: { description: Временная блокировка SQL; повторите запрос, content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+    UnsupportedMedia: { description: Неподдерживаемый тип или содержимое файла, content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+    RetryLater: { description: Зависимость временно недоступна или загрузка изображений не настроена, content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } } }
   schemas:
     Id:
       type: string

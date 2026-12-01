@@ -7,6 +7,9 @@ SET ARITHABORT ON;
 SET CONCAT_NULL_YIELDS_NULL ON;
 SET NUMERIC_ROUNDABORT OFF;
 GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'social.DocumentVersion') AND name = N'UX_DocumentVersion_StorageObject')
+    CREATE UNIQUE INDEX UX_DocumentVersion_StorageObject ON social.DocumentVersion(StorageObjectKey) WHERE StorageObjectKey IS NOT NULL;
+GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'social.MemberOf') AND name = N'UX_MemberOf_Current')
     CREATE UNIQUE INDEX UX_MemberOf_Current ON social.MemberOf(UserID,CommunityID) WHERE EndedAt IS NULL;
 GO

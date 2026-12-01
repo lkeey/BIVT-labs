@@ -17,6 +17,8 @@ PostgreSQL остаётся совместимым демонстрационн�
 | `POSTGRES_DSN` или `DATABASE_URL` | Альтернатива SQL Server; не задавайте оба типа БД одновременно |
 | `FIREBASE_PROJECT_ID` | `bivt-labs-sql-coursework` для существующего проекта |
 | `FIREBASE_WEB_API_KEY` | Публичный Web API key того же проекта из `web/public/config.js` |
+| `FIREBASE_STORAGE_BUCKET` | Имя закрытого bucket Firebase для PNG/JPEG, без префикса `gs://`. Переменная необязательна |
+| `STORAGE_EMULATOR_HOST` | Локальный адрес Storage Emulator без схемы URL, например `127.0.0.1:9199` |
 | `CORS_ORIGIN` | Точный HTTPS origin сайта; локально `http://localhost:8080` |
 | `ADDR` / `PORT` | Адрес API; локально `ADDR=:8081`, чтобы не занять порт сайта |
 | `MAX_DOCUMENT_BYTES` | От 1 до 10485760, по умолчанию 10 МиБ; учитывайте лимит хостинга |
@@ -38,7 +40,40 @@ go run .
 срок действия и время входа. Затем `accounts:lookup` проверяет блокировку и
 отзыв токена. Ошибка Firebase закрывает доступ. Только проверенный UID
 передаётся в `auth.usp_GetOrCreateFirebaseUser`; числовой ID из запроса
-никогда не задаёт личность вызывающего. Ключ service account не нужен.
+никогда не задаёт личность вызывающего.
+
+### Хранилище изображений
+
+PNG/JPEG загружаются через форму документов. После проверки авторства и прав
+на запись Go сохраняет изображение в bucket. SQL хранит ключ объекта в версии
+документа. Скачивание каждого файла начинается с проверки прав в SQL.
+
+Для облака включите Cloud Storage for Firebase на тарифе Blaze и укажите имя
+закрытого bucket. Backend использует Application Default Credentials. Для
+его учётной записи достаточно прав `storage.objects.create`,
+`storage.objects.get` и `storage.objects.delete` только на этом bucket.
+Для Firebase клиентов используйте [правила закрытого доступа](../web/storage.rules)
+и ограничьте доступ к bucket через IAM.
+
+Если база отклоняет сохранение версии после загрузки, API пробует удалить
+объект. При обрыве связи с БД результат иногда неизвестен. Перед очисткой
+таких объектов сверяйте ключи с версиями документов, включая исторические.
+
+Для локальной проверки без облака запустите Storage Emulator из `../web`:
+
+```sh
+npx -y firebase-tools@latest emulators:start --only storage --project demo-coursework
+```
+
+В соседнем терминале из каталога backend:
+
+```sh
+STORAGE_EMULATOR_HOST=127.0.0.1:9199 COURSEWORK_STORAGE_TEST_BUCKET=demo-coursework.appspot.com go test -run '^TestFirebaseStorageEmulator$' -v
+```
+
+Для ручной проверки из приложения укажите этот же `STORAGE_EMULATOR_HOST`
+и `FIREBASE_STORAGE_BUCKET=demo-coursework.appspot.com` перед запуском Go API.
+Вход в приложение использует настройки Firebase Authentication проекта.
 
 Unsigned-токены Firebase emulator намеренно не принимаются production API.
 Для независимой демонстрации Firebase используйте `web/public/firebase-demo.html`.
@@ -50,7 +85,7 @@ Unsigned-токены Firebase emulator намеренно не принимаю
 
 - CRUD сообществ, членство, подписки, посты, комментарии, реакции и модерация.
 - Документы сохраняются сразу, возвращают `201` и `processingStatus: READY`.
-  PDF/DOCX остаются оригинальными файлами в SQL. OCR и индексирования нет.
+  PDF/DOCX и текст хранятся в SQL. PNG/JPEG доступны при настроенном Firebase Storage.
 - Публикация возвращает `contentId` и `revisionId`.
 - `social.usp_BuildRecommendationFeed` строит ленту из доступных материалов
   по подпискам, членству и времени; ответы RAG отсутствуют.

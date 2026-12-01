@@ -19,7 +19,8 @@ BEGIN
                CONVERT(binary(32), HASHBYTES('SHA2_256',
                    COALESCE(version.FileBytes,CONVERT(varbinary(max),version.PlainText)))) AS SHA256,
                version.FileBytes,
-               version.PlainText
+               version.PlainText,
+               version.StorageObjectKey
         FROM social.vAccessibleContent AS access
         JOIN social.DocumentDetail AS document
           ON document.ContentID = access.ContentID
@@ -28,7 +29,7 @@ BEGIN
         WHERE access.UserID = @UserID
           AND access.ContentID = @ContentID
           AND access.Kind = 'DOCUMENT'
-          AND (version.FileBytes IS NOT NULL OR version.PlainText IS NOT NULL);
+          AND (version.FileBytes IS NOT NULL OR version.PlainText IS NOT NULL OR version.StorageObjectKey IS NOT NULL);
 
         IF @@ROWCOUNT <> 1
             THROW 51070, N'Current document file is unavailable.', 1;

@@ -8,6 +8,14 @@ const MAX_FILE_BYTES = Number.isSafeInteger(configuredMaxFileBytes) &&
   configuredMaxFileBytes > 0 && configuredMaxFileBytes <= DEFAULT_MAX_FILE_BYTES
   ? configuredMaxFileBytes : DEFAULT_MAX_FILE_BYTES;
 const MAX_FILE_MIB = MAX_FILE_BYTES / (1024 * 1024);
+const FILE_FORMATS = "PDF, DOCX, PNG или JPEG";
+const DOCUMENT_EXTENSIONS = new Map([
+  ["text/plain", ".txt"],
+  ["application/pdf", ".pdf"],
+  ["application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".docx"],
+  ["image/png", ".png"],
+  ["image/jpeg", ".jpg"],
+]);
 const views = ["feed", "communities", "documents"];
 const state = {
   session: null,
@@ -38,7 +46,7 @@ try {
   api = new ApiClient("/api", clearSession);
 }
 $("api-base").value = api.baseUrl;
-$("document-file-label").textContent = `PDF или DOCX до ${MAX_FILE_MIB} МиБ`;
+$("document-file-label").textContent = `${FILE_FORMATS} до ${MAX_FILE_MIB} МиБ`;
 if (window.COURSEWORK_CONFIG?.backendReady === false) {
   $("deployment-notice").textContent = "Публичный API пока не подключён. Сайт показывает интерфейс курсовой; для работы функций укажите адрес доступного HTTPS API.";
   $("deployment-notice").hidden = false;
@@ -801,9 +809,11 @@ async function submitDocument(event, mode) {
       options = { method: "POST", json: payload };
     } else {
       const file = $("document-file").files[0];
-      if (!file) throw new ApiError("Выберите PDF или DOCX.", 0, "FILE_REQUIRED");
+      if (!file) throw new ApiError(`Выберите ${FILE_FORMATS}.`, 0, "FILE_REQUIRED");
       if (file.size > MAX_FILE_BYTES) throw new ApiError(`Файл превышает ${MAX_FILE_MIB} МиБ.`, 0, "TOO_LARGE");
-      if (!/\.(pdf|docx)$/i.test(file.name)) throw new ApiError("Поддерживаются PDF и DOCX.", 0, "BAD_FILE_TYPE");
+      if (!/\.(pdf|docx|png|jpe?g)$/i.test(file.name)) {
+        throw new ApiError("Поддерживаются PDF, DOCX, PNG и JPEG.", 0, "BAD_FILE_TYPE");
+      }
       const payload = new FormData();
       payload.set("title", title);
       payload.set("file", file);
@@ -890,7 +900,8 @@ async function downloadDocument(rawId) {
     }
     const blob = await response.blob();
     if (state.session !== session) return;
-    const extension = blob.type === "application/pdf" ? ".pdf" : blob.type.startsWith("text/plain") ? ".txt" : ".docx";
+    const extension = DOCUMENT_EXTENSIONS.get(blob.type.split(";", 1)[0]);
+    if (!extension) throw new ApiError("Неподдерживаемый тип скачиваемого файла.", 0, "BAD_FILE_TYPE");
     const filename = `document-${id}${extension}`;
     const objectUrl = URL.createObjectURL(blob);
     const link = document.createElement("a");

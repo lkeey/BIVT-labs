@@ -84,7 +84,7 @@ BEGIN TRY
     END CATCH;
     SET XACT_ABORT ON;
     DECLARE @Download TABLE(DocumentVersionID bigint,FileName nvarchar(260),MimeType varchar(127),
-        SizeBytes bigint,SHA256 binary(32),FileBytes varbinary(max),PlainText nvarchar(max));
+        SizeBytes bigint,SHA256 binary(32),FileBytes varbinary(max),PlainText nvarchar(max),StorageObjectKey varchar(80));
     INSERT INTO @Download EXEC social.usp_GetDocumentFile @Reader,@Document;
     IF NOT EXISTS (SELECT 1 FROM @Download WHERE FileName=N'demo.PDF'
         AND MimeType='application/pdf' AND FileBytes=0x255044462D32 AND SizeBytes=6
@@ -101,6 +101,24 @@ BEGIN TRY
                    WHERE version.FileName IS NULL AND version.MimeType='text/plain'
                      AND version.PlainText=N'Plain text')
         THROW 51422, 'Text note was not saved with computed MIME type.', 1;
+    DECLARE @Image bigint, @UploadAccess TABLE(CanUpload bit);
+    INSERT INTO @UploadAccess EXEC social.usp_CheckDocumentUpload @Author,@Community,@Document;
+    IF NOT EXISTS (SELECT 1 FROM @UploadAccess WHERE CanUpload=1)
+        THROW 51423, 'Document author cannot upload a new image version.', 1;
+    DELETE FROM @UploadAccess;
+    INSERT INTO @UploadAccess EXEC social.usp_CheckDocumentUpload @Reader,@Community,@Document;
+    IF EXISTS (SELECT 1 FROM @UploadAccess)
+        THROW 51424, 'A member can upload a version of another author''s document.', 1;
+    DELETE FROM @Saved;
+    INSERT INTO @Saved EXEC social.usp_SaveDocumentVersion
+        @Author,@Community,NULL,N'Image',N'picture.JPEG','image/jpeg',NULL,NULL,'images/0123456789abcdef0123456789abcdef';
+    SELECT @Image=ContentID FROM @Saved;
+    DELETE FROM @Download;
+    INSERT INTO @Download EXEC social.usp_GetDocumentFile @Reader,@Image;
+    IF NOT EXISTS (SELECT 1 FROM @Download WHERE MimeType='image/jpeg'
+        AND StorageObjectKey='images/0123456789abcdef0123456789abcdef'
+        AND FileBytes IS NULL AND PlainText IS NULL AND SizeBytes IS NULL AND SHA256 IS NULL)
+        THROW 51425, 'Image storage reference or download metadata is wrong.', 1;
     EXEC social.usp_SetMembership @Author,@Community,@Reader,'BLOCKED','MEMBER';
     IF EXISTS (SELECT 1 FROM social.vAccessibleContent WHERE UserID=@Reader AND CommunityID=@Community)
         THROW 51410, 'Blocked reader can see content.', 1;

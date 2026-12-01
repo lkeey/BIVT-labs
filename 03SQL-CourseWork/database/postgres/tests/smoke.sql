@@ -4,7 +4,8 @@ BEGIN;
 DO $$
 DECLARE owner_id bigint; member_id bigint; stranger_id bigint; community_id bigint;
  post_id bigint; comment_id bigint; doc_id bigint; old_version bigint; new_version bigint;
- public_id bigint; public_post bigint; binary_id bigint; result record;
+ public_id bigint; public_post bigint; binary_id bigint; image_id bigint; result record;
+ image_key text := 'images/0123456789abcdef0123456789abcdef';
 BEGIN
  SELECT userid INTO owner_id FROM auth.usp_getorcreatefirebaseuser('smoke-owner');
  SELECT userid INTO member_id FROM auth.usp_getorcreatefirebaseuser('smoke-member');
@@ -32,6 +33,17 @@ BEGIN
    owner_id,community_id,NULL,'PDF','example.pdf','application/pdf',decode('255044462d312e37','hex'),NULL);
  IF (SELECT filebytes FROM social.usp_getdocumentfile(member_id,binary_id))<>decode('255044462d312e37','hex') THEN
    RAISE EXCEPTION 'Binary document bytes changed'; END IF;
+ IF NOT EXISTS (SELECT 1 FROM social.usp_checkdocumentupload(owner_id,community_id,NULL))
+   OR EXISTS (SELECT 1 FROM social.usp_checkdocumentupload(stranger_id,community_id,NULL))
+   OR EXISTS (SELECT 1 FROM social.usp_checkdocumentupload(member_id,community_id,binary_id)) THEN
+   RAISE EXCEPTION 'Image upload preflight disagrees with write access'; END IF;
+ SELECT contentid INTO image_id FROM social.usp_savedocumentversion(
+   owner_id,community_id,NULL,'Image','example.png','image/png',NULL,NULL,image_key);
+ IF NOT EXISTS(SELECT 1 FROM social.usp_getdocumentfile(member_id,image_id)
+   WHERE storageobjectkey=image_key AND mimetype='image/png'
+    AND filebytes IS NULL AND plaintext IS NULL AND sizebytes IS NULL AND sha256 IS NULL)
+   OR EXISTS(SELECT 1 FROM social.usp_getdocumentfile(stranger_id,image_id)) THEN
+   RAISE EXCEPTION 'Image reference missing or visible without access'; END IF;
  BEGIN
    PERFORM social.usp_publishcontent(member_id,community_id,'POST','Unauthorized edit',NULL,post_id);
    RAISE EXCEPTION 'Non-author edited post';
@@ -45,10 +57,14 @@ BEGIN
  PERFORM social.usp_setmembership(owner_id,community_id,member_id,'BLOCKED');
  IF EXISTS(SELECT 1 FROM social.usp_getdocumentfile(member_id,doc_id)) OR EXISTS(SELECT 1 FROM social.usp_buildrecommendationfeed(member_id,20) WHERE contentid=post_id) THEN
    RAISE EXCEPTION 'Revoked access leaked'; END IF;
+ IF EXISTS(SELECT 1 FROM social.usp_getdocumentfile(member_id,image_id)) THEN
+   RAISE EXCEPTION 'Revoked image access leaked'; END IF;
  PERFORM social.usp_moderatecontent(owner_id,post_id);
  IF EXISTS(SELECT 1 FROM social.usp_getcomment(owner_id,comment_id)) THEN RAISE EXCEPTION 'Hidden parent leaked comment'; END IF;
  IF has_table_privilege('coursework_api','social.documentversion','SELECT') THEN RAISE EXCEPTION 'API role has direct table reads'; END IF;
  IF NOT has_function_privilege('coursework_api','social.usp_getdocumentfile(bigint,bigint)','EXECUTE') THEN RAISE EXCEPTION 'API function grant missing'; END IF;
+ IF NOT has_function_privilege('coursework_api','social.usp_checkdocumentupload(bigint,bigint,bigint)','EXECUTE') THEN
+   RAISE EXCEPTION 'API upload preflight grant missing'; END IF;
 END $$;
 SET LOCAL ROLE coursework_api;
 SELECT * FROM auth.usp_getorcreatefirebaseuser('smoke-api-role');
