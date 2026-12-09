@@ -11,7 +11,6 @@ import (
 	"os/signal"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -24,10 +23,8 @@ type server struct {
 	auth             *firebaseTokenVerifier
 	logger           *slog.Logger
 	origin           string
-	rag              *ragProvider
 	maxDocumentBytes int64
-	// One in-flight RAG generation per API process bounds CPU and model load.
-	ragBusy atomic.Bool
+	documentStorage  documentFileStorage
 }
 
 func main() {
@@ -63,6 +60,26 @@ func main() {
 	}
 
 	authClient := newFirebaseTokenVerifier(projectID, firebaseAPIKey)
+	var documentStorage documentFileStorage
+	bucket := os.Getenv("FIREBASE_STORAGE_BUCKET")
+	firestoreProject := os.Getenv("FIRESTORE_DOCUMENT_PROJECT")
+	switch {
+	case bucket != "" && firestoreProject != "":
+		logger.Error("set only one of FIREBASE_STORAGE_BUCKET or FIRESTORE_DOCUMENT_PROJECT")
+		os.Exit(1)
+	case bucket != "":
+		documentStorage, err = newFirebaseDocumentStorage(context.Background(), bucket)
+		if err != nil {
+			logger.Error("Firebase Storage initialization failed", "error", err)
+			os.Exit(1)
+		}
+	case firestoreProject != "":
+		documentStorage, err = newFirestoreDocumentStorage(context.Background(), firestoreProject)
+		if err != nil {
+			logger.Error("Firestore document storage initialization failed", "error", err)
+			os.Exit(1)
+		}
+	}
 	driver, dsn := "sqlserver", sqlServerDSN
 	if postgresDSN != "" {
 		driver, dsn = "pgx", postgresDSN
@@ -82,12 +99,8 @@ func main() {
 		db.SetMaxIdleConns(6)
 	}
 	db.SetConnMaxLifetime(30 * time.Minute)
-	rag, ragErr := newRagProvider(db.isPostgres())
-	if ragErr != nil {
-		logger.Warn("RAG provider configuration is unavailable", "error", ragErr)
-	}
-	s := &server{db: db, auth: authClient, logger: logger, origin: origin, rag: rag,
-		maxDocumentBytes: maxDocumentBytes}
+	s := &server{db: db, auth: authClient, logger: logger, origin: origin,
+		maxDocumentBytes: maxDocumentBytes, documentStorage: documentStorage}
 	addr := os.Getenv("ADDR")
 	if addr == "" {
 		port := os.Getenv("PORT")
@@ -165,8 +178,6 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/documents/{documentId}", s.withUser(s.getDocument))
 	mux.HandleFunc("POST /api/v1/documents/{documentId}/versions", s.withUser(s.createDocumentVersion))
 	mux.HandleFunc("GET /api/v1/documents/{documentId}/file", s.withUser(s.getDocumentFile))
-	mux.HandleFunc("GET /api/v1/rag/queries/{queryId}", s.withUser(s.getRagTurn))
-	mux.HandleFunc("POST /api/v1/rag/queries", s.withUser(s.createRagQuery))
 	mux.HandleFunc("GET /api/v1/feed", s.withUser(s.getFeed))
 	return s.withCORS(mux)
 }
