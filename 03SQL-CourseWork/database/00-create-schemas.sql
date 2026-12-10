@@ -7,6 +7,8 @@ SET ANSI_WARNINGS ON;
 SET ARITHABORT ON;
 SET CONCAT_NULL_YIELDS_NULL ON;
 SET NUMERIC_ROUNDABORT OFF;
+IF COL_LENGTH(N'auth.UserProfile', N'ProfileID') IS NOT NULL
+    THROW 51300, N'This database uses the 13-table coursework schema. Use the original web-demo database.', 1;
 IF COL_LENGTH(N'social.ContentItem', N'CommunityID') IS NOT NULL
     THROW 51300, N'Pre-3NF coursework schema detected. Use a new database; preserve existing data.', 1;
 IF EXISTS (SELECT 1 FROM sys.tables
