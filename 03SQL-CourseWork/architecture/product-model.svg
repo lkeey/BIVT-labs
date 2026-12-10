@@ -1,414 +1,541 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="2571" viewBox="0 0 1200 2571" role="img" aria-label="Продуктовые таблицы социальной сети, их поля и связи">
-<defs>
-<marker id="fk-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0 0 L 8 4 L 0 8 z" fill="#66789f"/></marker>
-<marker id="graph-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0 0 L 8 4 L 0 8 z" fill="#219186"/></marker>
-</defs>
-<style>
-.canvas{fill:#fbfcff}.card{fill:#fff;stroke:#abb5c6;stroke-width:1.4}.header-rule{stroke:#cbd2de;stroke-width:1}
-.title{font:700 17px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;fill:#1f2937;text-anchor:middle}
-.field-name{font:500 13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;fill:#283342}
-.field-type{font:400 12.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;fill:#526277}
-.field-flags{font:600 11px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;fill:#6d59a1}
-.field-system{font:400 12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;fill:#758295}
-.allowed-values{font:400 10px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;fill:#68778b}
-.fk-link{fill:none;stroke:#66789f;stroke-width:1.6;stroke-opacity:.43;marker-end:url(#fk-arrow)}
-.graph-link{fill:none;stroke:#219186;stroke-width:1.7;stroke-dasharray:6 4;stroke-opacity:.55;marker-end:url(#graph-arrow)}
-.fk-link:hover,.graph-link:hover{stroke-width:3;stroke-opacity:1}
-</style>
-<rect class="canvas" width="1200" height="2571"/>
-<g id="connections">
-<path class="fk-link" d="M 525 493.5 C 563 493.5, 563 182.5, 525 182.5"><title>FK: auth.UserProfile.UserID → auth.UserAccount.UserID</title></path>
-<path class="fk-link" d="M 525 1123.5 C 571 1123.5, 571 182.5, 525 182.5"><title>FK: social.Community.OwnerUserID → auth.UserAccount.UserID</title></path>
-<path class="fk-link" d="M 1145 1359.5 C 1199 1359.5, 1199 182.5, 1145 182.5"><title>FK: social.PostRevision.ContentID → social.ContentItem.ContentID</title></path>
-<path class="fk-link" d="M 675 1459.5 C 600 1459.5, 600 182.5, 525 182.5"><title>FK: social.PostRevision.EditedByUserID → auth.UserAccount.UserID</title></path>
-<path class="fk-link" d="M 1145 1631.5 C 1215 1631.5, 1215 182.5, 1145 182.5"><title>FK: social.CommentRevision.ContentID → social.ContentItem.ContentID</title></path>
-<path class="fk-link" d="M 1145 1867.5 C 1223 1867.5, 1223 182.5, 1145 182.5"><title>FK: social.DocumentDetail.ContentID → social.ContentItem.ContentID</title></path>
-<path class="fk-link" d="M 1145 2103.5 C 1231 2103.5, 1231 1867.5, 1145 1867.5"><title>FK: knowledge.DocumentVersion.ContentID → social.DocumentDetail.ContentID</title></path>
-<path class="fk-link" d="M 525 1798.5 C 619 1798.5, 619 182.5, 525 182.5"><title>FK: assistant.RecommendationBatch.UserID → auth.UserAccount.UserID</title></path>
-<path class="fk-link" d="M 525 1970.5 C 627 1970.5, 627 1773.5, 525 1773.5"><title>FK: assistant.RecommendationItem.BatchID → assistant.RecommendationBatch.BatchID</title></path>
-<path class="fk-link" d="M 525 1995.5 C 595 1995.5, 595 182.5, 675 182.5"><title>FK: assistant.RecommendationItem.ContentID → social.ContentItem.ContentID</title></path>
-<path class="fk-link" d="M 525 754.5 C 571 754.5, 571 182.5, 525 182.5"><title>FK: auth.ExternalIdentity.UserID → auth.UserAccount.UserID</title></path>
-<path class="graph-link" d="M 525 367.5 C 579 367.5, 579 955.5, 525 955.5"><title>auth.UserAccount.$node_id → social.Follows.$from_id</title></path>
-<path class="graph-link" d="M 55 980.5 C -7 980.5, -7 367.5, 55 367.5"><title>social.Follows.$to_id → auth.UserAccount.$node_id</title></path>
-<path class="graph-link" d="M 525 371.5 C 595 371.5, 595 1626.5, 525 1626.5"><title>auth.UserAccount.$node_id → social.MemberOf.$from_id</title></path>
-<path class="graph-link" d="M 525 1651.5 C 603 1651.5, 603 1326.5, 525 1326.5"><title>social.MemberOf.$to_id → social.Community.$node_id</title></path>
-<path class="graph-link" d="M 525 371.5 C 590 371.5, 590 557.5, 675 557.5"><title>auth.UserAccount.$node_id → social.Authored.$from_id</title></path>
-<path class="graph-link" d="M 1145 582.5 C 1239 582.5, 1239 385.5, 1145 385.5"><title>social.Authored.$to_id → social.ContentItem.$node_id</title></path>
-<path class="graph-link" d="M 1145 385.5 C 1247 385.5, 1247 754.5, 1145 754.5"><title>social.ContentItem.$node_id → social.PublishedIn.$from_id</title></path>
-<path class="graph-link" d="M 675 779.5 C 605 779.5, 605 1326.5, 525 1326.5"><title>social.PublishedIn.$to_id → social.Community.$node_id</title></path>
-<path class="graph-link" d="M 1145 381.5 C 1191 381.5, 1191 955.5, 1145 955.5"><title>social.ContentItem.$node_id → social.CommentOn.$from_id</title></path>
-<path class="graph-link" d="M 675 980.5 C 621 980.5, 621 381.5, 675 381.5"><title>social.CommentOn.$to_id → social.ContentItem.$node_id</title></path>
-<path class="graph-link" d="M 525 371.5 C 585 371.5, 585 1187.5, 675 1187.5"><title>auth.UserAccount.$node_id → social.ReactTo.$from_id</title></path>
-<path class="graph-link" d="M 1145 1212.5 C 1215 1212.5, 1215 385.5, 1145 385.5"><title>social.ReactTo.$to_id → social.ContentItem.$node_id</title></path>
-</g>
-<g class="table" id="auth.UserAccount" data-kind="NODE">
-<rect class="card" x="55" y="130" width="470" height="263" rx="9"/>
-<path d="M 64 130 H 516 Q 525 130 525 139 V 170 H 55 V 139 Q 55 130 64 130 Z" fill="#eef3ff"/>
-<path d="M 56 170 H 524" class="header-rule"/>
-<rect x="55" y="130" width="4" height="263" rx="2" fill="#4870b8"/>
-<text class="title" x="290" y="156.0" >auth.UserAccount</text>
-<text class="field-name" x="69" y="188.0" >UserID</text>
-<text class="field-type" x="271" y="188.0" >BIGINT</text>
-<text class="field-flags" x="421" y="188.0" >PK</text>
-<text class="field-name" x="69" y="213.0" >Login</text>
-<text class="field-type" x="271" y="213.0" >NVARCHAR(80)</text>
-<text class="field-name" x="69" y="238.0" >EmailNormalized</text>
-<text class="field-type" x="271" y="238.0" >NVARCHAR(254)</text>
-<text class="field-name" x="69" y="263.0" >PasswordHash</text>
-<text class="field-type" x="271" y="263.0" >VARBINARY(64)</text>
-<text class="field-flags" x="421" y="263.0" >NULL</text>
-<text class="field-name" x="69" y="288.0" >AccountStatus</text>
-<text class="field-type" x="271" y="288.0" >VARCHAR(12)</text>
-<text class="allowed-values" x="69" y="302.0" >ACTIVE · BLOCKED · DELETED</text>
-<text class="field-name" x="69" y="327.0" >CreatedAt</text>
-<text class="field-type" x="271" y="327.0" >DATETIME2(3)</text>
-<text class="field-name" x="69" y="352.0" >UpdatedAt</text>
-<text class="field-type" x="271" y="352.0" >DATETIME2(3)</text>
-<text class="field-system" x="69" y="377.0" >$node_id</text>
-<text class="field-system" x="271" y="377.0" >системное</text>
-</g>
-<g class="table" id="auth.UserProfile" data-kind="TABLE">
-<rect class="card" x="55" y="441" width="470" height="188" rx="9"/>
-<path d="M 64 441 H 516 Q 525 441 525 450 V 481 H 55 V 450 Q 55 441 64 441 Z" fill="#eef3ff"/>
-<path d="M 56 481 H 524" class="header-rule"/>
-<rect x="55" y="441" width="4" height="188" rx="2" fill="#4870b8"/>
-<text class="title" x="290" y="467.0" >auth.UserProfile</text>
-<text class="field-name" x="69" y="499.0" >UserID</text>
-<text class="field-type" x="271" y="499.0" >BIGINT</text>
-<text class="field-flags" x="421" y="499.0" >PK FK</text>
-<text class="field-name" x="69" y="524.0" >DisplayName</text>
-<text class="field-type" x="271" y="524.0" >NVARCHAR(120)</text>
-<text class="field-name" x="69" y="549.0" >Bio</text>
-<text class="field-type" x="271" y="549.0" >NVARCHAR(1000)</text>
-<text class="field-flags" x="421" y="549.0" >NULL</text>
-<text class="field-name" x="69" y="574.0" >ProfileVisibility</text>
-<text class="field-type" x="271" y="574.0" >VARCHAR(8)</text>
-<text class="allowed-values" x="69" y="588.0" >PUBLIC · PRIVATE</text>
-<text class="field-name" x="69" y="613.0" >UpdatedAt</text>
-<text class="field-type" x="271" y="613.0" >DATETIME2(3)</text>
-</g>
-<g class="table" id="auth.ExternalIdentity" data-kind="TABLE">
-<rect class="card" x="55" y="677" width="470" height="124" rx="9"/>
-<path d="M 64 677 H 516 Q 525 677 525 686 V 717 H 55 V 686 Q 55 677 64 677 Z" fill="#eef3ff"/>
-<path d="M 56 717 H 524" class="header-rule"/>
-<rect x="55" y="677" width="4" height="124" rx="2" fill="#4870b8"/>
-<text class="title" x="290" y="703.0" >auth.ExternalIdentity</text>
-<text class="field-name" x="69" y="735.0" >FirebaseUID</text>
-<text class="field-type" x="271" y="735.0" >NVARCHAR(128)</text>
-<text class="field-flags" x="421" y="735.0" >PK</text>
-<text class="field-name" x="69" y="760.0" >UserID</text>
-<text class="field-type" x="271" y="760.0" >BIGINT</text>
-<text class="field-flags" x="421" y="760.0" >FK</text>
-<text class="field-name" x="69" y="785.0" >CreatedAt</text>
-<text class="field-type" x="271" y="785.0" >DATETIME2(3)</text>
-</g>
-<g class="table" id="social.Follows" data-kind="EDGE">
-<rect class="card" x="55" y="849" width="470" height="149" rx="9"/>
-<path d="M 64 849 H 516 Q 525 849 525 858 V 889 H 55 V 858 Q 55 849 64 849 Z" fill="#edf8f6"/>
-<path d="M 56 889 H 524" class="header-rule"/>
-<rect x="55" y="849" width="4" height="149" rx="2" fill="#25847d"/>
-<text class="title" x="290" y="875.0" >social.Follows</text>
-<text class="field-name" x="69" y="907.0" >CreatedAt</text>
-<text class="field-type" x="271" y="907.0" >DATETIME2(3)</text>
-<text class="field-system" x="69" y="932.0" >$edge_id</text>
-<text class="field-system" x="271" y="932.0" >системное</text>
-<text class="field-system" x="69" y="957.0" >$from_id · подписчик</text>
-<text class="field-system" x="271" y="957.0" >системное</text>
-<text class="field-system" x="69" y="982.0" >$to_id · на кого подписан</text>
-<text class="field-system" x="271" y="982.0" >системное</text>
-</g>
-<g class="table" id="social.Community" data-kind="NODE">
-<rect class="card" x="55" y="1046" width="470" height="302" rx="9"/>
-<path d="M 64 1046 H 516 Q 525 1046 525 1055 V 1086 H 55 V 1055 Q 55 1046 64 1046 Z" fill="#edf8f6"/>
-<path d="M 56 1086 H 524" class="header-rule"/>
-<rect x="55" y="1046" width="4" height="302" rx="2" fill="#25847d"/>
-<text class="title" x="290" y="1072.0" >social.Community</text>
-<text class="field-name" x="69" y="1104.0" >CommunityID</text>
-<text class="field-type" x="271" y="1104.0" >BIGINT</text>
-<text class="field-flags" x="421" y="1104.0" >PK</text>
-<text class="field-name" x="69" y="1129.0" >OwnerUserID</text>
-<text class="field-type" x="271" y="1129.0" >BIGINT</text>
-<text class="field-flags" x="421" y="1129.0" >FK</text>
-<text class="field-name" x="69" y="1154.0" >Slug</text>
-<text class="field-type" x="271" y="1154.0" >NVARCHAR(100)</text>
-<text class="field-name" x="69" y="1179.0" >CommunityName</text>
-<text class="field-type" x="271" y="1179.0" >NVARCHAR(160)</text>
-<text class="field-name" x="69" y="1204.0" >Description</text>
-<text class="field-type" x="271" y="1204.0" >NVARCHAR(1000)</text>
-<text class="field-flags" x="421" y="1204.0" >NULL</text>
-<text class="field-name" x="69" y="1229.0" >Visibility</text>
-<text class="field-type" x="271" y="1229.0" >VARCHAR(8)</text>
-<text class="allowed-values" x="69" y="1243.0" >PUBLIC · PRIVATE</text>
-<text class="field-name" x="69" y="1268.0" >Status</text>
-<text class="field-type" x="271" y="1268.0" >VARCHAR(12)</text>
-<text class="allowed-values" x="69" y="1282.0" >ACTIVE · ARCHIVED</text>
-<text class="field-name" x="69" y="1307.0" >CreatedAt</text>
-<text class="field-type" x="271" y="1307.0" >DATETIME2(3)</text>
-<text class="field-system" x="69" y="1332.0" >$node_id</text>
-<text class="field-system" x="271" y="1332.0" >системное</text>
-</g>
-<g class="table" id="social.MemberOf" data-kind="EDGE">
-<rect class="card" x="55" y="1396" width="470" height="277" rx="9"/>
-<path d="M 64 1396 H 516 Q 525 1396 525 1405 V 1436 H 55 V 1405 Q 55 1396 64 1396 Z" fill="#edf8f6"/>
-<path d="M 56 1436 H 524" class="header-rule"/>
-<rect x="55" y="1396" width="4" height="277" rx="2" fill="#25847d"/>
-<text class="title" x="290" y="1422.0" >social.MemberOf</text>
-<text class="field-name" x="69" y="1454.0" >MembershipID</text>
-<text class="field-type" x="271" y="1454.0" >BIGINT</text>
-<text class="field-flags" x="421" y="1454.0" >PK</text>
-<text class="field-name" x="69" y="1479.0" >MemberStatus</text>
-<text class="field-type" x="271" y="1479.0" >VARCHAR(8)</text>
-<text class="allowed-values" x="69" y="1493.0" >PENDING · ACTIVE · BLOCKED · REJECTED · BANNED · LEFT</text>
-<text class="field-name" x="69" y="1518.0" >Role</text>
-<text class="field-type" x="271" y="1518.0" >VARCHAR(10)</text>
-<text class="allowed-values" x="69" y="1532.0" >OWNER · ADMIN · MODERATOR · MEMBER</text>
-<text class="field-name" x="69" y="1557.0" >JoinedAt</text>
-<text class="field-type" x="271" y="1557.0" >DATETIME2(3)</text>
-<text class="field-name" x="69" y="1582.0" >EndedAt</text>
-<text class="field-type" x="271" y="1582.0" >DATETIME2(3)</text>
-<text class="field-flags" x="421" y="1582.0" >NULL</text>
-<text class="field-system" x="69" y="1607.0" >$edge_id</text>
-<text class="field-system" x="271" y="1607.0" >системное</text>
-<text class="field-system" x="69" y="1632.0" >$from_id · участник</text>
-<text class="field-system" x="271" y="1632.0" >системное</text>
-<text class="field-system" x="69" y="1657.0" >$to_id · сообщество</text>
-<text class="field-system" x="271" y="1657.0" >системное</text>
-</g>
-<g class="table" id="assistant.RecommendationBatch" data-kind="TABLE">
-<rect class="card" x="55" y="1721" width="470" height="149" rx="9"/>
-<path d="M 64 1721 H 516 Q 525 1721 525 1730 V 1761 H 55 V 1730 Q 55 1721 64 1721 Z" fill="#fff4eb"/>
-<path d="M 56 1761 H 524" class="header-rule"/>
-<rect x="55" y="1721" width="4" height="149" rx="2" fill="#ad6a34"/>
-<text class="title" x="290" y="1747.0" >assistant.RecommendationBatch</text>
-<text class="field-name" x="69" y="1779.0" >BatchID</text>
-<text class="field-type" x="271" y="1779.0" >BIGINT</text>
-<text class="field-flags" x="421" y="1779.0" >PK</text>
-<text class="field-name" x="69" y="1804.0" >UserID</text>
-<text class="field-type" x="271" y="1804.0" >BIGINT</text>
-<text class="field-flags" x="421" y="1804.0" >FK</text>
-<text class="field-name" x="69" y="1829.0" >AlgorithmVersion</text>
-<text class="field-type" x="271" y="1829.0" >NVARCHAR(40)</text>
-<text class="field-name" x="69" y="1854.0" >CreatedAt</text>
-<text class="field-type" x="271" y="1854.0" >DATETIME2(3)</text>
-</g>
-<g class="table" id="assistant.RecommendationItem" data-kind="TABLE">
-<rect class="card" x="55" y="1918" width="470" height="227" rx="9"/>
-<path d="M 64 1918 H 516 Q 525 1918 525 1927 V 1958 H 55 V 1927 Q 55 1918 64 1918 Z" fill="#fff4eb"/>
-<path d="M 56 1958 H 524" class="header-rule"/>
-<rect x="55" y="1918" width="4" height="227" rx="2" fill="#ad6a34"/>
-<text class="title" x="290" y="1944.0" >assistant.RecommendationItem</text>
-<text class="field-name" x="69" y="1976.0" >BatchID</text>
-<text class="field-type" x="271" y="1976.0" >BIGINT</text>
-<text class="field-flags" x="421" y="1976.0" >PK FK</text>
-<text class="field-name" x="69" y="2001.0" >ContentID</text>
-<text class="field-type" x="271" y="2001.0" >BIGINT</text>
-<text class="field-flags" x="421" y="2001.0" >PK FK</text>
-<text class="field-name" x="69" y="2026.0" >Rank</text>
-<text class="field-type" x="271" y="2026.0" >INT</text>
-<text class="field-name" x="69" y="2051.0" >Score</text>
-<text class="field-type" x="271" y="2051.0" >DECIMAL(9,6)</text>
-<text class="field-name" x="69" y="2076.0" >ReasonCode</text>
-<text class="field-type" x="271" y="2076.0" >VARCHAR(24)</text>
-<text class="allowed-values" x="69" y="2090.0" >RELATED_TOPIC · FOLLOWED_AUTHOR · MEMBER_COMMUNITY · SIMILAR_INTEREST</text>
-<text class="allowed-values" x="69" y="2104.0" >POPULAR · FRESH</text>
-<text class="field-name" x="69" y="2129.0" >ReasonText</text>
-<text class="field-type" x="271" y="2129.0" >NVARCHAR(500)</text>
-</g>
-<g class="table" id="social.ContentItem" data-kind="NODE">
-<rect class="card" x="675" y="130" width="470" height="277" rx="9"/>
-<path d="M 684 130 H 1136 Q 1145 130 1145 139 V 170 H 675 V 139 Q 675 130 684 130 Z" fill="#edf8f6"/>
-<path d="M 676 170 H 1144" class="header-rule"/>
-<rect x="675" y="130" width="4" height="277" rx="2" fill="#25847d"/>
-<text class="title" x="910" y="156.0" >social.ContentItem</text>
-<text class="field-name" x="689" y="188.0" >ContentID</text>
-<text class="field-type" x="891" y="188.0" >BIGINT</text>
-<text class="field-flags" x="1041" y="188.0" >PK</text>
-<text class="field-name" x="689" y="213.0" >Kind</text>
-<text class="field-type" x="891" y="213.0" >VARCHAR(8)</text>
-<text class="allowed-values" x="689" y="227.0" >POST · COMMENT · DOCUMENT</text>
-<text class="field-name" x="689" y="252.0" >ContentStatus</text>
-<text class="field-type" x="891" y="252.0" >VARCHAR(12)</text>
-<text class="allowed-values" x="689" y="266.0" >DRAFT · PUBLISHED · HIDDEN · DELETED</text>
-<text class="field-name" x="689" y="291.0" >AllowRag</text>
-<text class="field-type" x="891" y="291.0" >BIT</text>
-<text class="field-name" x="689" y="316.0" >CreatedAt</text>
-<text class="field-type" x="891" y="316.0" >DATETIME2(3)</text>
-<text class="field-name" x="689" y="341.0" >UpdatedAt</text>
-<text class="field-type" x="891" y="341.0" >DATETIME2(3)</text>
-<text class="field-name" x="689" y="366.0" >PublishedAt</text>
-<text class="field-type" x="891" y="366.0" >DATETIME2(3)</text>
-<text class="field-flags" x="1041" y="366.0" >NULL</text>
-<text class="field-system" x="689" y="391.0" >$node_id</text>
-<text class="field-system" x="891" y="391.0" >системное</text>
-</g>
-<g class="table" id="social.Authored" data-kind="EDGE">
-<rect class="card" x="675" y="455" width="470" height="149" rx="9"/>
-<path d="M 684 455 H 1136 Q 1145 455 1145 464 V 495 H 675 V 464 Q 675 455 684 455 Z" fill="#edf8f6"/>
-<path d="M 676 495 H 1144" class="header-rule"/>
-<rect x="675" y="455" width="4" height="149" rx="2" fill="#25847d"/>
-<text class="title" x="910" y="481.0" >social.Authored</text>
-<text class="field-name" x="689" y="513.0" >CreatedAt</text>
-<text class="field-type" x="891" y="513.0" >DATETIME2(3)</text>
-<text class="field-system" x="689" y="538.0" >$edge_id</text>
-<text class="field-system" x="891" y="538.0" >системное</text>
-<text class="field-system" x="689" y="563.0" >$from_id · автор</text>
-<text class="field-system" x="891" y="563.0" >системное</text>
-<text class="field-system" x="689" y="588.0" >$to_id · материал</text>
-<text class="field-system" x="891" y="588.0" >системное</text>
-</g>
-<g class="table" id="social.PublishedIn" data-kind="EDGE">
-<rect class="card" x="675" y="652" width="470" height="149" rx="9"/>
-<path d="M 684 652 H 1136 Q 1145 652 1145 661 V 692 H 675 V 661 Q 675 652 684 652 Z" fill="#edf8f6"/>
-<path d="M 676 692 H 1144" class="header-rule"/>
-<rect x="675" y="652" width="4" height="149" rx="2" fill="#25847d"/>
-<text class="title" x="910" y="678.0" >social.PublishedIn</text>
-<text class="field-name" x="689" y="710.0" >CreatedAt</text>
-<text class="field-type" x="891" y="710.0" >DATETIME2(3)</text>
-<text class="field-system" x="689" y="735.0" >$edge_id</text>
-<text class="field-system" x="891" y="735.0" >системное</text>
-<text class="field-system" x="689" y="760.0" >$from_id · материал</text>
-<text class="field-system" x="891" y="760.0" >системное</text>
-<text class="field-system" x="689" y="785.0" >$to_id · сообщество</text>
-<text class="field-system" x="891" y="785.0" >системное</text>
-</g>
-<g class="table" id="social.CommentOn" data-kind="EDGE">
-<rect class="card" x="675" y="849" width="470" height="149" rx="9"/>
-<path d="M 684 849 H 1136 Q 1145 849 1145 858 V 889 H 675 V 858 Q 675 849 684 849 Z" fill="#edf8f6"/>
-<path d="M 676 889 H 1144" class="header-rule"/>
-<rect x="675" y="849" width="4" height="149" rx="2" fill="#25847d"/>
-<text class="title" x="910" y="875.0" >social.CommentOn</text>
-<text class="field-name" x="689" y="907.0" >CreatedAt</text>
-<text class="field-type" x="891" y="907.0" >DATETIME2(3)</text>
-<text class="field-system" x="689" y="932.0" >$edge_id</text>
-<text class="field-system" x="891" y="932.0" >системное</text>
-<text class="field-system" x="689" y="957.0" >$from_id · комментарий</text>
-<text class="field-system" x="891" y="957.0" >системное</text>
-<text class="field-system" x="689" y="982.0" >$to_id · пост</text>
-<text class="field-system" x="891" y="982.0" >системное</text>
-</g>
-<g class="table" id="social.ReactTo" data-kind="EDGE">
-<rect class="card" x="675" y="1046" width="470" height="188" rx="9"/>
-<path d="M 684 1046 H 1136 Q 1145 1046 1145 1055 V 1086 H 675 V 1055 Q 675 1046 684 1046 Z" fill="#edf8f6"/>
-<path d="M 676 1086 H 1144" class="header-rule"/>
-<rect x="675" y="1046" width="4" height="188" rx="2" fill="#25847d"/>
-<text class="title" x="910" y="1072.0" >social.ReactTo</text>
-<text class="field-name" x="689" y="1104.0" >ReactionType</text>
-<text class="field-type" x="891" y="1104.0" >VARCHAR(12)</text>
-<text class="allowed-values" x="689" y="1118.0" >LIKE · HELPFUL · INSIGHTFUL</text>
-<text class="field-name" x="689" y="1143.0" >CreatedAt</text>
-<text class="field-type" x="891" y="1143.0" >DATETIME2(3)</text>
-<text class="field-system" x="689" y="1168.0" >$edge_id</text>
-<text class="field-system" x="891" y="1168.0" >системное</text>
-<text class="field-system" x="689" y="1193.0" >$from_id · пользователь</text>
-<text class="field-system" x="891" y="1193.0" >системное</text>
-<text class="field-system" x="689" y="1218.0" >$to_id · материал</text>
-<text class="field-system" x="891" y="1218.0" >системное</text>
-</g>
-<g class="table" id="social.PostRevision" data-kind="TABLE">
-<rect class="card" x="675" y="1282" width="470" height="224" rx="9"/>
-<path d="M 684 1282 H 1136 Q 1145 1282 1145 1291 V 1322 H 675 V 1291 Q 675 1282 684 1282 Z" fill="#edf8f6"/>
-<path d="M 676 1322 H 1144" class="header-rule"/>
-<rect x="675" y="1282" width="4" height="224" rx="2" fill="#25847d"/>
-<text class="title" x="910" y="1308.0" >social.PostRevision</text>
-<text class="field-name" x="689" y="1340.0" >RevisionID</text>
-<text class="field-type" x="891" y="1340.0" >BIGINT</text>
-<text class="field-flags" x="1041" y="1340.0" >PK</text>
-<text class="field-name" x="689" y="1365.0" >ContentID</text>
-<text class="field-type" x="891" y="1365.0" >BIGINT</text>
-<text class="field-flags" x="1041" y="1365.0" >FK</text>
-<text class="field-name" x="689" y="1390.0" >RevisionNo</text>
-<text class="field-type" x="891" y="1390.0" >INT</text>
-<text class="field-name" x="689" y="1415.0" >Body</text>
-<text class="field-type" x="891" y="1415.0" >NVARCHAR(MAX)</text>
-<text class="field-name" x="689" y="1440.0" >ContentHash</text>
-<text class="field-type" x="891" y="1440.0" >BINARY(32)</text>
-<text class="field-name" x="689" y="1465.0" >EditedByUserID</text>
-<text class="field-type" x="891" y="1465.0" >BIGINT</text>
-<text class="field-flags" x="1041" y="1465.0" >FK</text>
-<text class="field-name" x="689" y="1490.0" >ChangedAt</text>
-<text class="field-type" x="891" y="1490.0" >DATETIME2(3)</text>
-</g>
-<g class="table" id="social.CommentRevision" data-kind="TABLE">
-<rect class="card" x="675" y="1554" width="470" height="213" rx="9"/>
-<path d="M 684 1554 H 1136 Q 1145 1554 1145 1563 V 1594 H 675 V 1563 Q 675 1554 684 1554 Z" fill="#edf8f6"/>
-<path d="M 676 1594 H 1144" class="header-rule"/>
-<rect x="675" y="1554" width="4" height="213" rx="2" fill="#25847d"/>
-<text class="title" x="910" y="1580.0" >social.CommentRevision</text>
-<text class="field-name" x="689" y="1612.0" >RevisionID</text>
-<text class="field-type" x="891" y="1612.0" >BIGINT</text>
-<text class="field-flags" x="1041" y="1612.0" >PK</text>
-<text class="field-name" x="689" y="1637.0" >ContentID</text>
-<text class="field-type" x="891" y="1637.0" >BIGINT</text>
-<text class="field-flags" x="1041" y="1637.0" >FK</text>
-<text class="field-name" x="689" y="1662.0" >RevisionNo</text>
-<text class="field-type" x="891" y="1662.0" >INT</text>
-<text class="field-name" x="689" y="1687.0" >Body</text>
-<text class="field-type" x="891" y="1687.0" >NVARCHAR(MAX)</text>
-<text class="field-name" x="689" y="1712.0" >CommentStatus</text>
-<text class="field-type" x="891" y="1712.0" >VARCHAR(8)</text>
-<text class="allowed-values" x="689" y="1726.0" >VISIBLE · HIDDEN · DELETED</text>
-<text class="field-name" x="689" y="1751.0" >ChangedAt</text>
-<text class="field-type" x="891" y="1751.0" >DATETIME2(3)</text>
-</g>
-<g class="table" id="social.DocumentDetail" data-kind="TABLE">
-<rect class="card" x="675" y="1815" width="470" height="163" rx="9"/>
-<path d="M 684 1815 H 1136 Q 1145 1815 1145 1824 V 1855 H 675 V 1824 Q 675 1815 684 1815 Z" fill="#edf8f6"/>
-<path d="M 676 1855 H 1144" class="header-rule"/>
-<rect x="675" y="1815" width="4" height="163" rx="2" fill="#25847d"/>
-<text class="title" x="910" y="1841.0" >social.DocumentDetail</text>
-<text class="field-name" x="689" y="1873.0" >ContentID</text>
-<text class="field-type" x="891" y="1873.0" >BIGINT</text>
-<text class="field-flags" x="1041" y="1873.0" >PK FK</text>
-<text class="field-name" x="689" y="1898.0" >Title</text>
-<text class="field-type" x="891" y="1898.0" >NVARCHAR(250)</text>
-<text class="field-name" x="689" y="1923.0" >Description</text>
-<text class="field-type" x="891" y="1923.0" >NVARCHAR(2000)</text>
-<text class="field-flags" x="1041" y="1923.0" >NULL</text>
-<text class="field-name" x="689" y="1948.0" >DocumentStatus</text>
-<text class="field-type" x="891" y="1948.0" >VARCHAR(12)</text>
-<text class="allowed-values" x="689" y="1962.0" >PROCESSING · READY · FAILED</text>
-</g>
-<g class="table" id="knowledge.DocumentVersion" data-kind="TABLE">
-<rect class="card" x="675" y="2026" width="470" height="430" rx="9"/>
-<path d="M 684 2026 H 1136 Q 1145 2026 1145 2035 V 2066 H 675 V 2035 Q 675 2026 684 2026 Z" fill="#f3f0ff"/>
-<path d="M 676 2066 H 1144" class="header-rule"/>
-<rect x="675" y="2026" width="4" height="430" rx="2" fill="#7653aa"/>
-<text class="title" x="910" y="2052.0" >knowledge.DocumentVersion</text>
-<text class="field-name" x="689" y="2084.0" >DocumentVersionID</text>
-<text class="field-type" x="891" y="2084.0" >BIGINT</text>
-<text class="field-flags" x="1041" y="2084.0" >PK</text>
-<text class="field-name" x="689" y="2109.0" >ContentID</text>
-<text class="field-type" x="891" y="2109.0" >BIGINT</text>
-<text class="field-flags" x="1041" y="2109.0" >FK</text>
-<text class="field-name" x="689" y="2134.0" >VersionNo</text>
-<text class="field-type" x="891" y="2134.0" >INT</text>
-<text class="field-name" x="689" y="2159.0" >FileName</text>
-<text class="field-type" x="891" y="2159.0" >NVARCHAR(260)</text>
-<text class="field-flags" x="1041" y="2159.0" >NULL</text>
-<text class="field-name" x="689" y="2184.0" >MimeType</text>
-<text class="field-type" x="891" y="2184.0" >VARCHAR(127)</text>
-<text class="allowed-values" x="689" y="2198.0" >text/plain · application/pdf</text>
-<text class="allowed-values" x="689" y="2212.0" >application/vnd.openxmlformats-officedocument.wordprocessingml.document</text>
-<text class="field-name" x="689" y="2237.0" >FileBytes</text>
-<text class="field-type" x="891" y="2237.0" >VARBINARY(MAX)</text>
-<text class="field-flags" x="1041" y="2237.0" >NULL</text>
-<text class="field-name" x="689" y="2262.0" >PlainText</text>
-<text class="field-type" x="891" y="2262.0" >NVARCHAR(MAX)</text>
-<text class="field-flags" x="1041" y="2262.0" >NULL</text>
-<text class="field-name" x="689" y="2287.0" >SizeBytes</text>
-<text class="field-type" x="891" y="2287.0" >BIGINT</text>
-<text class="field-name" x="689" y="2312.0" >SHA256</text>
-<text class="field-type" x="891" y="2312.0" >BINARY(32)</text>
-<text class="field-name" x="689" y="2337.0" >UploadStatus</text>
-<text class="field-type" x="891" y="2337.0" >VARCHAR(8)</text>
-<text class="allowed-values" x="689" y="2351.0" >STORED · FAILED</text>
-<text class="field-name" x="689" y="2376.0" >OCRStatus</text>
-<text class="field-type" x="891" y="2376.0" >VARCHAR(10)</text>
-<text class="allowed-values" x="689" y="2390.0" >PENDING · COMPLETED · NOT_NEEDED · FAILED</text>
-<text class="field-name" x="689" y="2415.0" >OcrEngineVersion</text>
-<text class="field-type" x="891" y="2415.0" >NVARCHAR(80)</text>
-<text class="field-flags" x="1041" y="2415.0" >NULL</text>
-<text class="field-name" x="689" y="2440.0" >CreatedAt</text>
-<text class="field-type" x="891" y="2440.0" >DATETIME2(3)</text>
-</g>
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="ru" width="1140" height="1696" viewBox="0 0 1140 1696" role="img" aria-labelledby="title description">
+  <title id="title">Продуктовая модель социальной сети</title>
+  <desc id="description">14 таблиц SQL Server. Карточки содержат имена полей и типы T-SQL. Синие стрелки ведут от внешнего ключа к полю, на которое он ссылается. Пунктир показывает концы графового ребра.</desc>
+  <defs>
+    <marker id="fk-arrow" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0 0 L 8 4 L 0 8 Z" fill="#627ba5"/></marker>
+    <marker id="graph-arrow" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0 0 L 8 4 L 0 8 Z" fill="#188477"/></marker>
+  </defs>
+  <style>
+    .card { fill:#fff; stroke:#b0bdd2; stroke-width:1.2 }
+    .divider { fill:none; stroke:#c5d0e3; stroke-width:1 }
+    .table { font-family:system-ui,-apple-system,sans-serif; font-size:17.5px; font-weight:700; fill:#1f2941; text-anchor:middle }
+    .field,.key,.pseudo,.type,.pseudo-type,.flags,.allowed,.kind { font-family:ui-monospace,SFMono-Regular,Consolas,monospace }
+    .field,.key,.pseudo { font-size:13.6px; fill:#293951 }
+    .key { font-weight:700 }
+    .pseudo { fill:#126d60 }
+    .type,.pseudo-type { font-size:12.4px; fill:#526780 }
+    .pseudo-type { fill:#4d786f }
+    .flags,.kind { font-size:10.8px; font-weight:700; text-anchor:end }
+    .flags { fill:#586790 }
+    .kind { fill:#258575 }
+    .allowed { font-size:10.6px; fill:#536887 }
+    .fk-link { fill:none; stroke:#627ba5; stroke-width:1.65; stroke-opacity:.70 }
+    .graph-link { fill:none; stroke:#188477; stroke-width:1.85; stroke-dasharray:6 4; stroke-opacity:.87 }
+  </style>
+  <rect width="1140" height="1696" fill="#f7f9fd"/>
+  <g id="tables">
+    <g data-table="auth.UserAccount">
+      <rect x="85" y="38" width="418" height="251" rx="14" class="card"/>
+      <path d="M 99 39 H 489 Q 502 39 502 52 V 82 H 86 V 52 Q 86 39 99 39Z" fill="#ede8fb"/>
+      <path d="M 86 82 H 502" class="divider"/>
+      <text class="table" font-weight="700" x="294" y="66">auth.UserAccount</text>
+      <g data-field="UserID" data-type="BIGINT">
+        <text class="key" x="102" y="107.5">UserID</text>
+        <text class="type" x="280" y="107.5">BIGINT</text>
+        <text class="flags" x="488" y="107.5">PK</text>
+      </g>
+      <g data-field="Login" data-type="NVARCHAR(80)">
+        <text class="field" x="102" y="131.5">Login</text>
+        <text class="type" x="280" y="131.5">NVARCHAR(80)</text>
+        <text class="flags" x="488" y="131.5">UQ</text>
+      </g>
+      <g data-field="EmailNormalized" data-type="NVARCHAR(254)">
+        <text class="field" x="102" y="155.5">EmailNormalized</text>
+        <text class="type" x="280" y="155.5">NVARCHAR(254)</text>
+        <text class="flags" x="488" y="155.5">UQ</text>
+      </g>
+      <g data-field="PasswordHash" data-type="VARBINARY(64)">
+        <text class="field" x="102" y="179.5">PasswordHash</text>
+        <text class="type" x="280" y="179.5">VARBINARY(64)</text>
+        <text class="flags" x="488" y="179.5">NULL</text>
+      </g>
+      <g data-field="AccountStatus" data-type="VARCHAR(12)">
+        <text class="field" x="102" y="203.5">AccountStatus</text>
+        <text class="type" x="280" y="203.5">VARCHAR(12)</text>
+        <text class="allowed" x="108" y="222">ACTIVE · BLOCKED · DELETED</text>
+      </g>
+      <g data-field="CreatedAt" data-type="DATETIME2(3)">
+        <text class="field" x="102" y="247.5">CreatedAt</text>
+        <text class="type" x="280" y="247.5">DATETIME2(3)</text>
+      </g>
+      <g data-field="UpdatedAt" data-type="DATETIME2(3)">
+        <text class="field" x="102" y="271.5">UpdatedAt</text>
+        <text class="type" x="280" y="271.5">DATETIME2(3)</text>
+      </g>
+    </g>
+    <g data-table="auth.UserProfile">
+      <rect x="85" y="313" width="418" height="203" rx="14" class="card"/>
+      <path d="M 99 314 H 489 Q 502 314 502 327 V 357 H 86 V 327 Q 86 314 99 314Z" fill="#ede8fb"/>
+      <path d="M 86 357 H 502" class="divider"/>
+      <text class="table" font-weight="700" x="294" y="341">auth.UserProfile</text>
+      <g data-field="UserID" data-type="BIGINT">
+        <text class="key" x="102" y="382.5">UserID</text>
+        <text class="type" x="280" y="382.5">BIGINT</text>
+        <text class="flags" x="488" y="382.5">PK · FK</text>
+      </g>
+      <g data-field="DisplayName" data-type="NVARCHAR(120)">
+        <text class="field" x="102" y="406.5">DisplayName</text>
+        <text class="type" x="280" y="406.5">NVARCHAR(120)</text>
+      </g>
+      <g data-field="Bio" data-type="NVARCHAR(1000)">
+        <text class="field" x="102" y="430.5">Bio</text>
+        <text class="type" x="280" y="430.5">NVARCHAR(1000)</text>
+        <text class="flags" x="488" y="430.5">NULL</text>
+      </g>
+      <g data-field="ProfileVisibility" data-type="VARCHAR(8)">
+        <text class="field" x="102" y="454.5">ProfileVisibility</text>
+        <text class="type" x="280" y="454.5">VARCHAR(8)</text>
+        <text class="allowed" x="108" y="473">PUBLIC · PRIVATE</text>
+      </g>
+      <g data-field="UpdatedAt" data-type="DATETIME2(3)">
+        <text class="field" x="102" y="498.5">UpdatedAt</text>
+        <text class="type" x="280" y="498.5">DATETIME2(3)</text>
+      </g>
+    </g>
+    <g data-table="social.Community">
+      <rect x="85" y="540" width="418" height="295" rx="14" class="card"/>
+      <path d="M 99 541 H 489 Q 502 541 502 554 V 584 H 86 V 554 Q 86 541 99 541Z" fill="#e7effe"/>
+      <path d="M 86 584 H 502" class="divider"/>
+      <text class="table" font-weight="700" x="294" y="568">social.Community</text>
+      <g data-field="CommunityID" data-type="BIGINT">
+        <text class="key" x="102" y="609.5">CommunityID</text>
+        <text class="type" x="280" y="609.5">BIGINT</text>
+        <text class="flags" x="488" y="609.5">PK</text>
+      </g>
+      <g data-field="OwnerUserID" data-type="BIGINT">
+        <text class="field" x="102" y="633.5">OwnerUserID</text>
+        <text class="type" x="280" y="633.5">BIGINT</text>
+        <text class="flags" x="488" y="633.5">FK</text>
+      </g>
+      <g data-field="Slug" data-type="NVARCHAR(100)">
+        <text class="field" x="102" y="657.5">Slug</text>
+        <text class="type" x="280" y="657.5">NVARCHAR(100)</text>
+        <text class="flags" x="488" y="657.5">UQ</text>
+      </g>
+      <g data-field="CommunityName" data-type="NVARCHAR(160)">
+        <text class="field" x="102" y="681.5">CommunityName</text>
+        <text class="type" x="280" y="681.5">NVARCHAR(160)</text>
+      </g>
+      <g data-field="Description" data-type="NVARCHAR(1000)">
+        <text class="field" x="102" y="705.5">Description</text>
+        <text class="type" x="280" y="705.5">NVARCHAR(1000)</text>
+        <text class="flags" x="488" y="705.5">NULL</text>
+      </g>
+      <g data-field="Visibility" data-type="VARCHAR(8)">
+        <text class="field" x="102" y="729.5">Visibility</text>
+        <text class="type" x="280" y="729.5">VARCHAR(8)</text>
+        <text class="allowed" x="108" y="748">PUBLIC · PRIVATE</text>
+      </g>
+      <g data-field="Status" data-type="VARCHAR(12)">
+        <text class="field" x="102" y="773.5">Status</text>
+        <text class="type" x="280" y="773.5">VARCHAR(12)</text>
+        <text class="allowed" x="108" y="792">ACTIVE · ARCHIVED</text>
+      </g>
+      <g data-field="CreatedAt" data-type="DATETIME2(3)">
+        <text class="field" x="102" y="817.5">CreatedAt</text>
+        <text class="type" x="280" y="817.5">DATETIME2(3)</text>
+      </g>
+    </g>
+    <g data-table="social.MemberOf">
+      <rect x="85" y="859" width="418" height="271" rx="14" class="card"/>
+      <path d="M 99 860 H 489 Q 502 860 502 873 V 903 H 86 V 873 Q 86 860 99 860Z" fill="#e7effe"/>
+      <path d="M 86 903 H 502" class="divider"/>
+      <text class="table" font-weight="700" x="294" y="887">social.MemberOf</text>
+      <g data-field="UserID" data-type="BIGINT">
+        <text class="field" x="102" y="928.5">UserID</text>
+        <text class="type" x="280" y="928.5">BIGINT</text>
+        <text class="flags" x="488" y="928.5">FK</text>
+      </g>
+      <g data-field="CommunityID" data-type="BIGINT">
+        <text class="field" x="102" y="952.5">CommunityID</text>
+        <text class="type" x="280" y="952.5">BIGINT</text>
+        <text class="flags" x="488" y="952.5">FK</text>
+      </g>
+      <g data-field="MembershipID" data-type="BIGINT">
+        <text class="key" x="102" y="976.5">MembershipID</text>
+        <text class="type" x="280" y="976.5">BIGINT</text>
+        <text class="flags" x="488" y="976.5">PK</text>
+      </g>
+      <g data-field="MemberStatus" data-type="VARCHAR(8)">
+        <text class="field" x="102" y="1000.5">MemberStatus</text>
+        <text class="type" x="280" y="1000.5">VARCHAR(8)</text>
+        <text class="allowed" x="108" y="1019">PENDING · ACTIVE · BLOCKED · REJECTED · BANNED · LEFT</text>
+      </g>
+      <g data-field="[Role]" data-type="VARCHAR(10)">
+        <text class="field" x="102" y="1044.5">[Role]</text>
+        <text class="type" x="280" y="1044.5">VARCHAR(10)</text>
+        <text class="allowed" x="108" y="1063">ADMIN · MODERATOR · MEMBER</text>
+      </g>
+      <g data-field="JoinedAt" data-type="DATETIME2(3)">
+        <text class="field" x="102" y="1088.5">JoinedAt</text>
+        <text class="type" x="280" y="1088.5">DATETIME2(3)</text>
+      </g>
+      <g data-field="EndedAt" data-type="DATETIME2(3)">
+        <text class="field" x="102" y="1112.5">EndedAt</text>
+        <text class="type" x="280" y="1112.5">DATETIME2(3)</text>
+        <text class="flags" x="488" y="1112.5">NULL</text>
+      </g>
+    </g>
+    <g data-table="social.UserNode">
+      <rect x="85" y="1154" width="418" height="111" rx="14" class="card"/>
+      <path d="M 99 1155 H 489 Q 502 1155 502 1168 V 1198 H 86 V 1168 Q 86 1155 99 1155Z" fill="#dcf2ee"/>
+      <path d="M 86 1198 H 502" class="divider"/>
+      <text class="table" font-weight="700" x="294" y="1182">social.UserNode</text>
+      <text class="kind" x="488" y="1182">NODE</text>
+      <g data-field="UserID" data-type="BIGINT">
+        <text class="key" x="102" y="1223.5">UserID</text>
+        <text class="type" x="280" y="1223.5">BIGINT</text>
+        <text class="flags" x="488" y="1223.5">PK · FK</text>
+      </g>
+      <g data-field="$node_id">
+        <text class="pseudo" x="102" y="1247.5">$node_id</text>
+        <text class="pseudo-type" x="280" y="1247.5">системное</text>
+      </g>
+    </g>
+    <g data-table="social.Follows">
+      <rect x="85" y="1289" width="418" height="159" rx="14" class="card"/>
+      <path d="M 99 1290 H 489 Q 502 1290 502 1303 V 1333 H 86 V 1303 Q 86 1290 99 1290Z" fill="#dcf2ee"/>
+      <path d="M 86 1333 H 502" class="divider"/>
+      <text class="table" font-weight="700" x="294" y="1317">social.Follows</text>
+      <text class="kind" x="488" y="1317">EDGE</text>
+      <g data-field="CreatedAt" data-type="DATETIME2(3)">
+        <text class="field" x="102" y="1358.5">CreatedAt</text>
+        <text class="type" x="280" y="1358.5">DATETIME2(3)</text>
+      </g>
+      <g data-field="$edge_id">
+        <text class="pseudo" x="102" y="1382.5">$edge_id</text>
+        <text class="pseudo-type" x="280" y="1382.5">системное</text>
+      </g>
+      <g data-field="$from_id">
+        <text class="pseudo" x="102" y="1406.5">$from_id</text>
+        <text class="pseudo-type" x="280" y="1406.5">системное</text>
+      </g>
+      <g data-field="$to_id">
+        <text class="pseudo" x="102" y="1430.5">$to_id</text>
+        <text class="pseudo-type" x="280" y="1430.5">системное</text>
+      </g>
+    </g>
+    <g data-table="social.ContentItem">
+      <rect x="637" y="26" width="418" height="271" rx="14" class="card"/>
+      <path d="M 651 27 H 1041 Q 1054 27 1054 40 V 70 H 638 V 40 Q 638 27 651 27Z" fill="#e7effe"/>
+      <path d="M 638 70 H 1054" class="divider"/>
+      <text class="table" font-weight="700" x="846" y="54">social.ContentItem</text>
+      <g data-field="ContentID" data-type="BIGINT">
+        <text class="key" x="654" y="95.5">ContentID</text>
+        <text class="type" x="832" y="95.5">BIGINT</text>
+        <text class="flags" x="1040" y="95.5">PK</text>
+      </g>
+      <g data-field="Kind" data-type="VARCHAR(8)">
+        <text class="field" x="654" y="119.5">Kind</text>
+        <text class="type" x="832" y="119.5">VARCHAR(8)</text>
+        <text class="allowed" x="660" y="138">POST · COMMENT · DOCUMENT</text>
+      </g>
+      <g data-field="ContentStatus" data-type="VARCHAR(12)">
+        <text class="field" x="654" y="163.5">ContentStatus</text>
+        <text class="type" x="832" y="163.5">VARCHAR(12)</text>
+        <text class="allowed" x="660" y="182">DRAFT · PUBLISHED · HIDDEN · DELETED</text>
+      </g>
+      <g data-field="AuthorUserID" data-type="BIGINT">
+        <text class="field" x="654" y="207.5">AuthorUserID</text>
+        <text class="type" x="832" y="207.5">BIGINT</text>
+        <text class="flags" x="1040" y="207.5">FK</text>
+      </g>
+      <g data-field="CreatedAt" data-type="DATETIME2(3)">
+        <text class="field" x="654" y="231.5">CreatedAt</text>
+        <text class="type" x="832" y="231.5">DATETIME2(3)</text>
+      </g>
+      <g data-field="UpdatedAt" data-type="DATETIME2(3)">
+        <text class="field" x="654" y="255.5">UpdatedAt</text>
+        <text class="type" x="832" y="255.5">DATETIME2(3)</text>
+      </g>
+      <g data-field="PublishedAt" data-type="DATETIME2(3)">
+        <text class="field" x="654" y="279.5">PublishedAt</text>
+        <text class="type" x="832" y="279.5">DATETIME2(3)</text>
+        <text class="flags" x="1040" y="279.5">NULL</text>
+      </g>
+    </g>
+    <g data-table="social.ReactTo">
+      <rect x="637" y="321" width="418" height="179" rx="14" class="card"/>
+      <path d="M 651 322 H 1041 Q 1054 322 1054 335 V 365 H 638 V 335 Q 638 322 651 322Z" fill="#e7effe"/>
+      <path d="M 638 365 H 1054" class="divider"/>
+      <text class="table" font-weight="700" x="846" y="349">social.ReactTo</text>
+      <g data-field="UserID" data-type="BIGINT">
+        <text class="key" x="654" y="390.5">UserID</text>
+        <text class="type" x="832" y="390.5">BIGINT</text>
+        <text class="flags" x="1040" y="390.5">PK · FK</text>
+      </g>
+      <g data-field="ContentID" data-type="BIGINT">
+        <text class="key" x="654" y="414.5">ContentID</text>
+        <text class="type" x="832" y="414.5">BIGINT</text>
+        <text class="flags" x="1040" y="414.5">PK · FK</text>
+      </g>
+      <g data-field="ReactionType" data-type="VARCHAR(12)">
+        <text class="field" x="654" y="438.5">ReactionType</text>
+        <text class="type" x="832" y="438.5">VARCHAR(12)</text>
+        <text class="allowed" x="660" y="457">LIKE · HELPFUL · INSIGHTFUL</text>
+      </g>
+      <g data-field="CreatedAt" data-type="DATETIME2(3)">
+        <text class="field" x="654" y="482.5">CreatedAt</text>
+        <text class="type" x="832" y="482.5">DATETIME2(3)</text>
+      </g>
+    </g>
+    <g data-table="social.Post">
+      <rect x="637" y="524" width="418" height="111" rx="14" class="card"/>
+      <path d="M 651 525 H 1041 Q 1054 525 1054 538 V 568 H 638 V 538 Q 638 525 651 525Z" fill="#e7effe"/>
+      <path d="M 638 568 H 1054" class="divider"/>
+      <text class="table" font-weight="700" x="846" y="552">social.Post</text>
+      <g data-field="ContentID" data-type="BIGINT">
+        <text class="key" x="654" y="593.5">ContentID</text>
+        <text class="type" x="832" y="593.5">BIGINT</text>
+        <text class="flags" x="1040" y="593.5">PK · FK</text>
+      </g>
+      <g data-field="CommunityID" data-type="BIGINT">
+        <text class="field" x="654" y="617.5">CommunityID</text>
+        <text class="type" x="832" y="617.5">BIGINT</text>
+        <text class="flags" x="1040" y="617.5">FK</text>
+      </g>
+    </g>
+    <g data-table="social.PostRevision">
+      <rect x="637" y="659" width="418" height="183" rx="14" class="card"/>
+      <path d="M 651 660 H 1041 Q 1054 660 1054 673 V 703 H 638 V 673 Q 638 660 651 660Z" fill="#e7effe"/>
+      <path d="M 638 703 H 1054" class="divider"/>
+      <text class="table" font-weight="700" x="846" y="687">social.PostRevision</text>
+      <g data-field="RevisionID" data-type="BIGINT">
+        <text class="key" x="654" y="728.5">RevisionID</text>
+        <text class="type" x="832" y="728.5">BIGINT</text>
+        <text class="flags" x="1040" y="728.5">PK</text>
+      </g>
+      <g data-field="ContentID" data-type="BIGINT">
+        <text class="field" x="654" y="752.5">ContentID</text>
+        <text class="type" x="832" y="752.5">BIGINT</text>
+        <text class="flags" x="1040" y="752.5">FK</text>
+      </g>
+      <g data-field="RevisionNo" data-type="INT">
+        <text class="field" x="654" y="776.5">RevisionNo</text>
+        <text class="type" x="832" y="776.5">INT</text>
+      </g>
+      <g data-field="Body" data-type="NVARCHAR(MAX)">
+        <text class="field" x="654" y="800.5">Body</text>
+        <text class="type" x="832" y="800.5">NVARCHAR(MAX)</text>
+      </g>
+      <g data-field="ChangedAt" data-type="DATETIME2(3)">
+        <text class="field" x="654" y="824.5">ChangedAt</text>
+        <text class="type" x="832" y="824.5">DATETIME2(3)</text>
+      </g>
+    </g>
+    <g data-table="social.CommentOn">
+      <rect x="637" y="866" width="418" height="111" rx="14" class="card"/>
+      <path d="M 651 867 H 1041 Q 1054 867 1054 880 V 910 H 638 V 880 Q 638 867 651 867Z" fill="#e7effe"/>
+      <path d="M 638 910 H 1054" class="divider"/>
+      <text class="table" font-weight="700" x="846" y="894">social.CommentOn</text>
+      <g data-field="ContentID" data-type="BIGINT">
+        <text class="key" x="654" y="935.5">ContentID</text>
+        <text class="type" x="832" y="935.5">BIGINT</text>
+        <text class="flags" x="1040" y="935.5">PK · FK</text>
+      </g>
+      <g data-field="ParentPostID" data-type="BIGINT">
+        <text class="field" x="654" y="959.5">ParentPostID</text>
+        <text class="type" x="832" y="959.5">BIGINT</text>
+        <text class="flags" x="1040" y="959.5">FK</text>
+      </g>
+    </g>
+    <g data-table="social.CommentRevision">
+      <rect x="637" y="1001" width="418" height="183" rx="14" class="card"/>
+      <path d="M 651 1002 H 1041 Q 1054 1002 1054 1015 V 1045 H 638 V 1015 Q 638 1002 651 1002Z" fill="#e7effe"/>
+      <path d="M 638 1045 H 1054" class="divider"/>
+      <text class="table" font-weight="700" x="846" y="1029">social.CommentRevision</text>
+      <g data-field="RevisionID" data-type="BIGINT">
+        <text class="key" x="654" y="1070.5">RevisionID</text>
+        <text class="type" x="832" y="1070.5">BIGINT</text>
+        <text class="flags" x="1040" y="1070.5">PK</text>
+      </g>
+      <g data-field="ContentID" data-type="BIGINT">
+        <text class="field" x="654" y="1094.5">ContentID</text>
+        <text class="type" x="832" y="1094.5">BIGINT</text>
+        <text class="flags" x="1040" y="1094.5">FK</text>
+      </g>
+      <g data-field="RevisionNo" data-type="INT">
+        <text class="field" x="654" y="1118.5">RevisionNo</text>
+        <text class="type" x="832" y="1118.5">INT</text>
+      </g>
+      <g data-field="Body" data-type="NVARCHAR(MAX)">
+        <text class="field" x="654" y="1142.5">Body</text>
+        <text class="type" x="832" y="1142.5">NVARCHAR(MAX)</text>
+      </g>
+      <g data-field="ChangedAt" data-type="DATETIME2(3)">
+        <text class="field" x="654" y="1166.5">ChangedAt</text>
+        <text class="type" x="832" y="1166.5">DATETIME2(3)</text>
+      </g>
+    </g>
+    <g data-table="social.DocumentDetail">
+      <rect x="637" y="1208" width="418" height="159" rx="14" class="card"/>
+      <path d="M 651 1209 H 1041 Q 1054 1209 1054 1222 V 1252 H 638 V 1222 Q 638 1209 651 1209Z" fill="#e7effe"/>
+      <path d="M 638 1252 H 1054" class="divider"/>
+      <text class="table" font-weight="700" x="846" y="1236">social.DocumentDetail</text>
+      <g data-field="ContentID" data-type="BIGINT">
+        <text class="key" x="654" y="1277.5">ContentID</text>
+        <text class="type" x="832" y="1277.5">BIGINT</text>
+        <text class="flags" x="1040" y="1277.5">PK · FK</text>
+      </g>
+      <g data-field="CommunityID" data-type="BIGINT">
+        <text class="field" x="654" y="1301.5">CommunityID</text>
+        <text class="type" x="832" y="1301.5">BIGINT</text>
+        <text class="flags" x="1040" y="1301.5">FK</text>
+      </g>
+      <g data-field="Title" data-type="NVARCHAR(250)">
+        <text class="field" x="654" y="1325.5">Title</text>
+        <text class="type" x="832" y="1325.5">NVARCHAR(250)</text>
+      </g>
+      <g data-field="Description" data-type="NVARCHAR(2000)">
+        <text class="field" x="654" y="1349.5">Description</text>
+        <text class="type" x="832" y="1349.5">NVARCHAR(2000)</text>
+        <text class="flags" x="1040" y="1349.5">NULL</text>
+      </g>
+    </g>
+    <g data-table="social.DocumentVersion">
+      <rect x="637" y="1391" width="418" height="279" rx="14" class="card"/>
+      <path d="M 651 1392 H 1041 Q 1054 1392 1054 1405 V 1435 H 638 V 1405 Q 638 1392 651 1392Z" fill="#e7effe"/>
+      <path d="M 638 1435 H 1054" class="divider"/>
+      <text class="table" font-weight="700" x="846" y="1419">social.DocumentVersion</text>
+      <g data-field="DocumentVersionID" data-type="BIGINT">
+        <text class="key" x="654" y="1460.5">DocumentVersionID</text>
+        <text class="type" x="832" y="1460.5">BIGINT</text>
+        <text class="flags" x="1040" y="1460.5">PK</text>
+      </g>
+      <g data-field="ContentID" data-type="BIGINT">
+        <text class="field" x="654" y="1484.5">ContentID</text>
+        <text class="type" x="832" y="1484.5">BIGINT</text>
+        <text class="flags" x="1040" y="1484.5">FK</text>
+      </g>
+      <g data-field="VersionNo" data-type="INT">
+        <text class="field" x="654" y="1508.5">VersionNo</text>
+        <text class="type" x="832" y="1508.5">INT</text>
+      </g>
+      <g data-field="FileName" data-type="NVARCHAR(260)">
+        <text class="field" x="654" y="1532.5">FileName</text>
+        <text class="type" x="832" y="1532.5">NVARCHAR(260)</text>
+        <text class="flags" x="1040" y="1532.5">NULL</text>
+      </g>
+      <g data-field="FileBytes" data-type="VARBINARY(MAX)">
+        <text class="field" x="654" y="1556.5">FileBytes</text>
+        <text class="type" x="832" y="1556.5">VARBINARY(MAX)</text>
+        <text class="flags" x="1040" y="1556.5">NULL</text>
+      </g>
+      <g data-field="PlainText" data-type="NVARCHAR(MAX)">
+        <text class="field" x="654" y="1580.5">PlainText</text>
+        <text class="type" x="832" y="1580.5">NVARCHAR(MAX)</text>
+        <text class="flags" x="1040" y="1580.5">NULL</text>
+      </g>
+      <g data-field="CreatedAt" data-type="DATETIME2(3)">
+        <text class="field" x="654" y="1604.5">CreatedAt</text>
+        <text class="type" x="832" y="1604.5">DATETIME2(3)</text>
+      </g>
+      <g data-field="StorageObjectKey" data-type="VARCHAR(80)">
+        <text class="field" x="654" y="1628.5">StorageObjectKey</text>
+        <text class="type" x="832" y="1628.5">VARCHAR(80)</text>
+        <text class="flags" x="1040" y="1628.5">UQ* · NULL</text>
+      </g>
+      <g data-field="MimeType" data-type="VARCHAR(127)">
+        <text class="field" x="654" y="1652.5">MimeType</text>
+        <text class="type" x="832" y="1652.5">VARCHAR(127) · вычисл.</text>
+      </g>
+    </g>
+  </g>
+  <g id="connections">
+    <g class="fk" data-from="auth.UserProfile.UserID" data-to="auth.UserAccount.UserID">
+      <title>FK: auth.UserProfile.UserID → auth.UserAccount.UserID</title>
+      <path class="fk-link" d="M 85 378 H 68 Q 54 378 54 364 V 111.98 Q 54 97.98 68 97.98 H 85" stroke-linecap="round" marker-end="url(#fk-arrow)"/>
+      <circle cx="85" cy="378" r="2.8" fill="#627ba5"/>
+    </g>
+    <g class="fk" data-from="social.Community.OwnerUserID" data-to="auth.UserAccount.UserID">
+      <title>FK: social.Community.OwnerUserID → auth.UserAccount.UserID</title>
+      <path class="fk-link" d="M 85 629 H 56 Q 42 629 42 615 V 115.33 Q 42 101.33 56 101.33 H 85" stroke-linecap="round" marker-end="url(#fk-arrow)"/>
+      <circle cx="85" cy="629" r="2.8" fill="#627ba5"/>
+    </g>
+    <g class="fk" data-from="social.ContentItem.AuthorUserID" data-to="auth.UserAccount.UserID">
+      <title>FK: social.ContentItem.AuthorUserID → auth.UserAccount.UserID</title>
+      <path class="fk-link" d="M 637 203 H 546 Q 532 203 532 189 V 115.33 Q 532 101.33 518 101.33 H 503" stroke-linecap="round" marker-end="url(#fk-arrow)"/>
+      <circle cx="637" cy="203" r="2.8" fill="#627ba5"/>
+    </g>
+    <g class="fk" data-from="social.Post.ContentID" data-to="social.ContentItem.ContentID">
+      <title>FK: social.Post.ContentID → social.ContentItem.ContentID</title>
+      <path class="fk-link" d="M 1055 585.65 H 1095 Q 1109 585.65 1109 571.65 V 103.33 Q 1109 89.33 1095 89.33 H 1055" stroke-linecap="round" marker-end="url(#fk-arrow)"/>
+      <circle cx="1055" cy="585.65" r="2.8" fill="#627ba5"/>
+    </g>
+    <g class="fk" data-from="social.Post.CommunityID" data-to="social.Community.CommunityID">
+      <title>FK: social.Post.CommunityID → social.Community.CommunityID</title>
+      <path class="fk-link" d="M 637 613 H 568.84 Q 564 613 564 608.16 V 608.16 Q 564 603.33 559.16 603.33 H 503" stroke-linecap="round" marker-end="url(#fk-arrow)"/>
+      <circle cx="637" cy="613" r="2.8" fill="#627ba5"/>
+    </g>
+    <g class="fk" data-from="social.CommentOn.ContentID" data-to="social.ContentItem.ContentID">
+      <title>FK: social.CommentOn.ContentID → social.ContentItem.ContentID</title>
+      <path class="fk-link" d="M 1055 929.33 H 1102 Q 1116 929.33 1116 915.33 V 106.68 Q 1116 92.68 1102 92.68 H 1055" stroke-linecap="round" marker-end="url(#fk-arrow)"/>
+      <circle cx="1055" cy="929.33" r="2.8" fill="#627ba5"/>
+    </g>
+    <g class="fk" data-from="social.CommentOn.ParentPostID" data-to="social.Post.ContentID">
+      <title>FK: social.CommentOn.ParentPostID → social.Post.ContentID</title>
+      <path class="fk-link" d="M 1055 955 H 1088 Q 1102 955 1102 941 V 606.35 Q 1102 592.35 1088 592.35 H 1055" stroke-linecap="round" marker-end="url(#fk-arrow)"/>
+      <circle cx="1055" cy="955" r="2.8" fill="#627ba5"/>
+    </g>
+    <g class="fk" data-from="social.PostRevision.ContentID" data-to="social.Post.ContentID">
+      <title>FK: social.PostRevision.ContentID → social.Post.ContentID</title>
+      <path class="fk-link" d="M 1055 748 H 1067 Q 1081 748 1081 734 V 603 Q 1081 589 1067 589 H 1055" stroke-linecap="round" marker-end="url(#fk-arrow)"/>
+      <circle cx="1055" cy="748" r="2.8" fill="#627ba5"/>
+    </g>
+    <g class="fk" data-from="social.CommentRevision.ContentID" data-to="social.CommentOn.ContentID">
+      <title>FK: social.CommentRevision.ContentID → social.CommentOn.ContentID</title>
+      <path class="fk-link" d="M 1055 1090 H 1060 Q 1074 1090 1074 1076 V 946.68 Q 1074 932.68 1060 932.68 H 1055" stroke-linecap="round" marker-end="url(#fk-arrow)"/>
+      <circle cx="1055" cy="1090" r="2.8" fill="#627ba5"/>
+    </g>
+    <g class="fk" data-from="social.DocumentDetail.CommunityID" data-to="social.Community.CommunityID">
+      <title>FK: social.DocumentDetail.CommunityID → social.Community.CommunityID</title>
+      <path class="fk-link" d="M 637 1297 H 594 Q 580 1297 580 1283 V 620.67 Q 580 606.67 566 606.67 H 503" stroke-linecap="round" marker-end="url(#fk-arrow)"/>
+      <circle cx="637" cy="1297" r="2.8" fill="#627ba5"/>
+    </g>
+    <g class="fk" data-from="social.DocumentDetail.ContentID" data-to="social.ContentItem.ContentID">
+      <title>FK: social.DocumentDetail.ContentID → social.ContentItem.ContentID</title>
+      <path class="fk-link" d="M 1055 1271.33 H 1109 Q 1123 1271.33 1123 1257.33 V 110.03 Q 1123 96.03 1109 96.03 H 1055" stroke-linecap="round" marker-end="url(#fk-arrow)"/>
+      <circle cx="1055" cy="1271.33" r="2.8" fill="#627ba5"/>
+    </g>
+    <g class="fk" data-from="social.DocumentVersion.ContentID" data-to="social.DocumentDetail.ContentID">
+      <title>FK: social.DocumentVersion.ContentID → social.DocumentDetail.ContentID</title>
+      <path class="fk-link" d="M 1055 1480 H 1074 Q 1088 1480 1088 1466 V 1288.68 Q 1088 1274.68 1074 1274.68 H 1055" stroke-linecap="round" marker-end="url(#fk-arrow)"/>
+      <circle cx="1055" cy="1480" r="2.8" fill="#627ba5"/>
+    </g>
+    <g class="fk" data-from="social.UserNode.UserID" data-to="auth.UserAccount.UserID">
+      <title>FK: social.UserNode.UserID → auth.UserAccount.UserID</title>
+      <path class="fk-link" d="M 85 1219 H 44 Q 30 1219 30 1205 V 122.03 Q 30 108.03 44 108.03 H 85" stroke-linecap="round" marker-end="url(#fk-arrow)"/>
+      <circle cx="85" cy="1219" r="2.8" fill="#627ba5"/>
+    </g>
+    <g class="fk" data-from="social.MemberOf.UserID" data-to="auth.UserAccount.UserID">
+      <title>FK: social.MemberOf.UserID → auth.UserAccount.UserID</title>
+      <path class="fk-link" d="M 85 924 H 50 Q 36 924 36 910 V 118.68 Q 36 104.68 50 104.68 H 85" stroke-linecap="round" marker-end="url(#fk-arrow)"/>
+      <circle cx="85" cy="924" r="2.8" fill="#627ba5"/>
+    </g>
+    <g class="fk" data-from="social.MemberOf.CommunityID" data-to="social.Community.CommunityID">
+      <title>FK: social.MemberOf.CommunityID → social.Community.CommunityID</title>
+      <path class="fk-link" d="M 85 948 H 62 Q 48 948 48 934 V 619 Q 48 605 62 605 H 85" stroke-linecap="round" marker-end="url(#fk-arrow)"/>
+      <circle cx="85" cy="948" r="2.8" fill="#627ba5"/>
+    </g>
+    <g class="fk" data-from="social.ReactTo.UserID" data-to="auth.UserAccount.UserID">
+      <title>FK: social.ReactTo.UserID → auth.UserAccount.UserID</title>
+      <path class="fk-link" d="M 637 386 H 562 Q 548 386 548 372 V 118.68 Q 548 104.68 534 104.68 H 503" stroke-linecap="round" marker-end="url(#fk-arrow)"/>
+      <circle cx="637" cy="386" r="2.8" fill="#627ba5"/>
+    </g>
+    <g class="fk" data-from="social.ReactTo.ContentID" data-to="social.ContentItem.ContentID">
+      <title>FK: social.ReactTo.ContentID → social.ContentItem.ContentID</title>
+      <path class="fk-link" d="M 1055 410 H 1081 Q 1095 410 1095 396 V 99.98 Q 1095 85.98 1081 85.98 H 1055" stroke-linecap="round" marker-end="url(#fk-arrow)"/>
+      <circle cx="1055" cy="410" r="2.8" fill="#627ba5"/>
+    </g>
+    <g class="graph" data-from="social.Follows.$from_id" data-to="social.UserNode.$node_id">
+      <title>SQL Graph: social.Follows.$from_id → social.UserNode.$node_id</title>
+      <path class="graph-link" d="M 85 1402 H 80 Q 66 1402 66 1388 V 1255.33 Q 66 1241.33 80 1241.33 H 85" stroke-linecap="round" marker-end="url(#graph-arrow)"/>
+      <circle cx="85" cy="1402" r="2.8" fill="#188477"/>
+    </g>
+    <g class="graph" data-from="social.Follows.$to_id" data-to="social.UserNode.$node_id">
+      <title>SQL Graph: social.Follows.$to_id → social.UserNode.$node_id</title>
+      <path class="graph-link" d="M 85 1426 H 74 Q 60 1426 60 1412 V 1258.68 Q 60 1244.68 74 1244.68 H 85" stroke-linecap="round" marker-end="url(#graph-arrow)"/>
+      <circle cx="85" cy="1426" r="2.8" fill="#188477"/>
+    </g>
+  </g>
 </svg>
