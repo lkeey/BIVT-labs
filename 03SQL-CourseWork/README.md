@@ -1,76 +1,36 @@
-# Курсовая: реляционная социальная сеть
+# КДЗ по базам данных · Социальная сеть
 
-Учебная модель реализована на SQL Server 2025 и T-SQL. В ней 13 таблиц.
-Один аккаунт может иметь несколько независимых профилей. Профили публикуют
-посты и комментарии, вступают в сообщества и подписываются друг на друга.
-Документы прикрепляются к постам.
+Вариант №38 «Информационная поддержка работы социальной сети».
+Учебная база реализована на **SQL Server 2025 и T-SQL**.
+[Установка и запуск проверок](database/v2/README.md) ·
+[Обоснование 3НФ](docs/data-model.md) · [Сценарий защиты](docs/coursework-outline.md)
 
-## Модели базы данных
+## Финальная схема
 
-[Установка и примеры T-SQL для 13 таблиц](database/v2/README.md)
+[![Финальная ER-схема SQL Server — 13 таблиц, поля и связи](architecture/schema-13-tables.png)](architecture/schema-13-tables.png)
 
-[![Учебная схема SQL Server · 13 таблиц](architecture/schema-13-tables.png)](architecture/schema-13-tables.png)
+В схеме `auth` находятся аккаунты и профили. Один аккаунт может иметь
+несколько профилей. К профилю относятся авторство, членство, подписки и реакции.
 
-Веб-демо работает с [предыдущей схемой из 15 таблиц](architecture/database-model.svg)
-и процедурами из [database](database/README.md).
+В схеме `social` находятся сообщества и публикации. Пост принадлежит
+сообществу, а комментарии и документы принадлежат посту. Версии сохраняются
+отдельными строками. Версия документа содержит введённый текст или ключ
+загруженного файла.
 
-## Хранение документов
+## Объекты T-SQL
 
-В учебной схеме доступ к вложению определяется через его пост. Версия хранит
-введённый текст или ключ файла в Firestore. Веб-демо использует следующее
-подключение к хранилищу.
+| Объект | Пример в проекте | Назначение |
+| --- | --- | --- |
+| Таблицы | `UserAccount`, `Post`, `DocumentVersion` | 13 таблиц с первичными и внешними ключами и проверками значений |
+| Процедуры | `social.usp_PublishPost`, `social.usp_ListFeed` | Публикация с сохранением редакции и выборка доступных постов |
+| Функции | `auth.fn_CanReadCommunity`, `auth.fn_CanReadPost` | Проверка доступа конкретного профиля |
+| Представление | `social.vw_LatestPostRevision` | По одной последней редакции на пост. Лента использует представление после проверки доступа к посту |
+| Триггер | `social.trg_Post_PreservePublication` | Сохраняет автора, сообщество и время первой публикации при изменении поста |
 
-Для бесплатной демонстрации PDF, DOCX, PNG и JPEG до 900 КиБ хранятся
-в коллекции `documents` закрытой базы Cloud Firestore проекта `lkeey-db`
-на тарифе Spark. SQL Server хранит имя файла, номер версии и ключ
-`StorageObjectKey`. Введённый в форму текст и прежние файлы, сохранённые
-в `FileBytes`, читаются из SQL Server.
+## Запуск
 
-[Демонстрационный PDF в Firebase Console](https://console.firebase.google.com/project/lkeey-db/firestore/databases/-default-/data/~2Fdocuments~2F00000000000000000000000000000001) ·
-[Настройка и пример T-SQL для защиты](backend/README.md#хранилище-документов).
+Установите скрипты из `database/v2` в отдельную пустую базу под SQL Server.
+Сценарии проверки показывают создание публикации, просмотр истории и отказ в
+доступе к закрытому вложению. [Команды установки и тесты](database/v2/README.md)
 
-```mermaid
-flowchart LR
-    API["Go API"] -->|"Байты файла"| Firestore[("Cloud Firestore · documents")]
-    API -->|"Имя, номер версии и ключ"| SQL[("SQL Server · social.DocumentVersion")]
-    SQL -.->|StorageObjectKey| Firestore
-```
-
-## Изображения профилей
-
-В учебной схеме `UserProfile.LogoID` содержит ID документа
-`logos/{id}` в Cloud Firestore проекта `lkeey-db`. Поле `data` хранит
-байты PNG, а `mimeType` содержит `image/png`.
-
-## Компоненты
-
-- [database](database/README.md): схема, ограничения, процедуры и учебные данные.
-- [backend](backend/README.md): Go HTTP API, Firebase ID token → SQL UserID.
-- [web](web/README.md): статический клиент, Firebase Authentication и Hosting.
-- [api](api/openapi.yaml): OpenAPI.
-- [PostgreSQL](database/postgres/README.md): отдельный совместимый вариант для демо;
-  не заменяет SQL Server и не реализует SQL Graph.
-- [Модель](docs/data-model.md), [архитектура](docs/architecture.md),
-  [план защиты](docs/coursework-outline.md), [запуск](docs/deployment.md).
-
-## Безопасный переход
-
-Установите 13 таблиц в отдельную пустую базу. Для переноса существующих
-профилей, публикаций и файлов потребуется отдельная миграция. Инструкция
-по запуску текущего веб-демо приведена в [database/README.md](database/README.md).
-
-## Проверки
-
-```sh
-cd backend
-go mod verify
-go test ./...
-go vet ./...
-go build ./...
-cd ..
-python tools/verify_contract.py
-for file in web/public/*.js; do node --check "$file"; done
-```
-
-Для Python-проверки нужен PyYAML. Статические проверки не заменяют применение
-T-SQL на SQL Server и проверку операций с правами двух разных пользователей.
+[Документация предыдущей модели](database/README.md)
