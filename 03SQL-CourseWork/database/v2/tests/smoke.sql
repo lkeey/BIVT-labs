@@ -74,6 +74,14 @@ BEGIN TRY
         OR NOT EXISTS (SELECT 1 FROM social.CommentRevision WHERE CommentID = @Comment AND RevisionNo = 2 AND Body = N'Комментарий: редакция 2')
         THROW 51504, 'Editing a comment must preserve its parent and original revision.', 1;
 
+    IF (SELECT COUNT(*) FROM social.vw_LatestPostRevision WHERE PostID = @Post) <> 1
+        OR NOT EXISTS
+        (
+            SELECT 1 FROM social.vw_LatestPostRevision
+            WHERE PostID = @Post AND RevisionNo = 2 AND Body = N'Пост: редакция 2'
+        )
+        THROW 51519, 'The view must return exactly the latest post revision.', 1;
+
     DECLARE @FileKey varchar(80) =
         'documents/' + LOWER(REPLACE(CONVERT(varchar(36), NEWID()), '-', ''));
     EXEC social.usp_SaveDocumentVersion @AuthorProfileID = @Owner, @PostID = @Post,

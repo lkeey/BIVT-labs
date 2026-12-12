@@ -86,6 +86,20 @@ RETURN
 );
 GO
 
+CREATE OR ALTER VIEW social.vw_LatestPostRevision
+AS
+    SELECT r.PostID, r.RevisionID, r.RevisionNo, r.Body, r.ChangedAt
+    FROM social.PostRevision AS r
+    JOIN
+    (
+        SELECT PostID, MAX(RevisionNo) AS RevisionNo
+        FROM social.PostRevision
+        GROUP BY PostID
+    ) AS latest
+      ON latest.PostID = r.PostID
+     AND latest.RevisionNo = r.RevisionNo;
+GO
+
 CREATE OR ALTER PROCEDURE social.usp_ListFeed
     @ProfileID bigint,
     @Limit int = 50
@@ -110,13 +124,7 @@ BEGIN
      AND m.CommunityID = access.CommunityID
      AND m.EndedAt IS NULL
      AND m.MemberStatus = 'ACTIVE'
-    CROSS APPLY
-    (
-        SELECT TOP (1) r.RevisionNo, r.Body
-        FROM social.PostRevision AS r
-        WHERE r.PostID = p.PostID
-        ORDER BY r.RevisionNo DESC
-    ) AS latest
+    JOIN social.vw_LatestPostRevision AS latest ON latest.PostID = p.PostID
     ORDER BY
         CASE WHEN f.FollowedProfileID IS NOT NULL THEN 1 ELSE 0 END DESC,
         CASE WHEN c.OwnerProfileID = access.ProfileID OR m.MembershipID IS NOT NULL THEN 1 ELSE 0 END DESC,
