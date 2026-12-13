@@ -6,15 +6,16 @@ SET ANSI_WARNINGS ON;
 SET ARITHABORT ON;
 SET CONCAT_NULL_YIELDS_NULL ON;
 SET NUMERIC_ROUNDABORT OFF;
-SET XACT_ABORT ON;
-SET IMPLICIT_TRANSACTIONS OFF;
 
-IF DB_ID() <= 4 OR EXISTS (SELECT 1 FROM sys.tables WHERE is_ms_shipped = 0)
-    OR SCHEMA_ID(N'auth') IS NOT NULL OR SCHEMA_ID(N'social') IS NOT NULL
-    THROW 51500, N'Install the 13-table schema in a new empty user database.', 1;
+IF @@TRANCOUNT <> 0
+    THROW 51500, N'Run this schema script without an open transaction.', 1;
 
 BEGIN TRY
     BEGIN TRANSACTION;
+
+    IF DB_ID() <= 4 OR EXISTS (SELECT 1 FROM sys.tables WHERE is_ms_shipped = 0)
+        OR SCHEMA_ID(N'auth') IS NOT NULL OR SCHEMA_ID(N'social') IS NOT NULL
+        THROW 51500, N'Install the 13-table schema in a new empty user database.', 1;
 
     EXEC(N'CREATE SCHEMA auth AUTHORIZATION dbo;');
     EXEC(N'CREATE SCHEMA social AUTHORIZATION dbo;');
@@ -104,7 +105,7 @@ BEGIN TRY
         ChangedAt datetime2(3) NOT NULL DEFAULT (SYSUTCDATETIME()),
         CONSTRAINT UQ_PostRevision_Number UNIQUE (PostID, RevisionNo),
         CONSTRAINT CK_PostRevision_Number CHECK (RevisionNo > 0),
-        CONSTRAINT CK_PostRevision_Body CHECK (LEN(TRIM(Body)) > 0)
+        CONSTRAINT CK_PostRevision_Body CHECK (LEN(Body) > 0)
     );
 
     CREATE TABLE social.Comment
@@ -130,7 +131,7 @@ BEGIN TRY
         ChangedAt datetime2(3) NOT NULL DEFAULT (SYSUTCDATETIME()),
         CONSTRAINT UQ_CommentRevision_Number UNIQUE (CommentID, RevisionNo),
         CONSTRAINT CK_CommentRevision_Number CHECK (RevisionNo > 0),
-        CONSTRAINT CK_CommentRevision_Body CHECK (LEN(TRIM(Body)) > 0)
+        CONSTRAINT CK_CommentRevision_Body CHECK (LEN(Body) > 0)
     );
 
     CREATE TABLE social.Document
@@ -139,7 +140,7 @@ BEGIN TRY
         PostID bigint NOT NULL REFERENCES social.Post(PostID),
         Title nvarchar(250) NOT NULL,
         [Description] nvarchar(2000) NULL,
-        CONSTRAINT CK_Document_Title CHECK (LEN(TRIM(Title)) > 0)
+        CONSTRAINT CK_Document_Title CHECK (LEN(Title) > 0)
     );
 
     CREATE TABLE social.DocumentVersion
@@ -155,8 +156,8 @@ BEGIN TRY
         CONSTRAINT CK_DocumentVersion_Number CHECK (VersionNo > 0),
         CONSTRAINT CK_DocumentVersion_Payload CHECK
             ((FileName IS NULL AND StorageObjectKey IS NULL AND PlainText IS NOT NULL
-              AND LEN(TRIM(PlainText)) > 0 AND DATALENGTH(PlainText) <= 10485760)
-             OR (FileName IS NOT NULL AND LEN(TRIM(FileName)) > 0
+              AND LEN(PlainText) > 0 AND DATALENGTH(PlainText) <= 10485760)
+             OR (FileName IS NOT NULL AND LEN(FileName) > 0
                  AND StorageObjectKey IS NOT NULL AND PlainText IS NULL
                  AND DATALENGTH(StorageObjectKey) = 42
                  AND LEFT(StorageObjectKey,10) = 'documents/'
@@ -184,16 +185,13 @@ BEGIN TRY
     );
 
     CREATE INDEX IX_UserProfile_UserID ON auth.UserProfile (UserID);
-    CREATE UNIQUE INDEX UX_MemberOf_Current
-        ON social.MemberOf (ProfileID, CommunityID) INCLUDE (MemberStatus, [Role]) WHERE EndedAt IS NULL;
     CREATE INDEX IX_Post_Community_Status
         ON social.Post (CommunityID, [Status], PublishedAt DESC, PostID DESC);
     CREATE INDEX IX_Comment_PostID ON social.Comment (PostID);
     CREATE INDEX IX_Document_PostID ON social.Document (PostID);
-    CREATE UNIQUE INDEX UX_DocumentVersion_Object
-        ON social.DocumentVersion (StorageObjectKey) WHERE StorageObjectKey IS NOT NULL;
 
-    COMMIT TRANSACTION;
+    WHILE @@TRANCOUNT > 0
+        COMMIT TRANSACTION;
 END TRY
 BEGIN CATCH
     IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;

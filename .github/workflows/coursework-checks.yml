@@ -127,9 +127,11 @@ jobs:
           for file in 03SQL-CourseWork/database/v2/[0-9][0-9]-*.sql; do
             sqlcmd_v2 -d CourseworkV2Test -i "/tmp/coursework-database/v2/$(basename "$file")"
           done
+          sqlcmd_v2 -d CourseworkV2Test -i /tmp/coursework-database/v2/04-unique-views.sql
           sqlcmd_v2 -d CourseworkV2Test -i /tmp/coursework-database/v2/tests/smoke.sql
           sqlcmd_v2 -d CourseworkV2Test -i /tmp/coursework-database/v2/tests/implicit-transactions.sql
           sqlcmd_v2 -d CourseworkV2Test -i /tmp/coursework-database/v2/tests/post-trigger.sql
+          bash 03SQL-CourseWork/database/v2/tests/concurrent-revisions.sh
       - uses: actions/setup-go@v5
         with:
           go-version-file: 03SQL-CourseWork/backend/go.mod

@@ -1,3 +1,7 @@
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
 CREATE OR ALTER PROCEDURE social.usp_PublishPost
     @AuthorProfileID bigint,
     @CommunityID bigint,
@@ -7,58 +11,64 @@ AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT OFF;
-    SET IMPLICIT_TRANSACTIONS OFF;
-    SET TRANSACTION ISOLATION LEVEL SERIALIZABLE;
 
     DECLARE @OwnTransaction bit = CASE WHEN @@TRANCOUNT = 0 THEN 1 ELSE 0 END;
     DECLARE @TargetPostID bigint = @PostID;
 
-    IF @OwnTransaction = 1
-        BEGIN TRANSACTION;
-    ELSE
-        SAVE TRANSACTION PublishPost;
-
     BEGIN TRY
-        IF NOT EXISTS (
-            SELECT 1
-            FROM auth.fn_CanPublishInCommunity(@AuthorProfileID, @CommunityID)
-        )
-            THROW 51001, N'Post or community is unavailable to this profile.', 1;
+        IF @OwnTransaction = 1
+            BEGIN TRANSACTION;
 
         IF @TargetPostID IS NULL
         BEGIN
             DECLARE @Now datetime2(3) = SYSUTCDATETIME();
             INSERT INTO social.Post (AuthorProfileID, CommunityID, Status, CreatedAt, PublishedAt)
-            VALUES (@AuthorProfileID, @CommunityID, 'PUBLISHED', @Now, @Now);
+            SELECT @AuthorProfileID, @CommunityID, 'PUBLISHED', @Now, @Now
+            WHERE EXISTS (
+                SELECT 1
+                FROM auth.fn_CanPublishInCommunity(@AuthorProfileID, @CommunityID)
+            );
+
+            IF @@ROWCOUNT = 0
+                THROW 51001, N'Post or community is unavailable to this profile.', 1;
 
             SET @TargetPostID = CONVERT(bigint, SCOPE_IDENTITY());
         END
-        ELSE IF NOT EXISTS (
-            SELECT 1
-            FROM social.Post WITH (UPDLOCK)
+        ELSE
+        BEGIN
+            -- Lock the parent until the next revision number is saved.
+            UPDATE social.Post
+            SET Status = Status
             WHERE PostID = @TargetPostID
               AND AuthorProfileID = @AuthorProfileID
               AND CommunityID = @CommunityID
               AND Status = 'PUBLISHED'
-        )
-            THROW 51001, N'Post or community is unavailable to this profile.', 1;
+              AND EXISTS (
+                  SELECT 1
+                  FROM auth.fn_CanPublishInCommunity(@AuthorProfileID, @CommunityID)
+              );
 
-        -- The parent row serializes revision numbering for this post.
+            IF @@ROWCOUNT = 0
+                THROW 51001, N'Post or community is unavailable to this profile.', 1;
+        END;
+
         INSERT INTO social.PostRevision (PostID, RevisionNo, Body)
         SELECT @TargetPostID, COALESCE(MAX(RevisionNo), 0) + 1, @Body
         FROM social.PostRevision
         WHERE PostID = @TargetPostID;
 
+        -- With implicit transactions enabled, BEGIN TRANSACTION can add two levels.
         IF @OwnTransaction = 1
-            COMMIT TRANSACTION;
+            WHILE @@TRANCOUNT > 0
+                COMMIT TRANSACTION;
 
         SET @PostID = @TargetPostID;
     END TRY
     BEGIN CATCH
         IF @OwnTransaction = 1 AND XACT_STATE() <> 0
             ROLLBACK TRANSACTION;
-        ELSE IF @OwnTransaction = 0 AND XACT_STATE() = 1
-            ROLLBACK TRANSACTION PublishPost;
+        ELSE IF XACT_STATE() = 1 AND @PostID IS NULL AND @TargetPostID IS NOT NULL
+            DELETE FROM social.Post WHERE PostID = @TargetPostID;
 
         THROW;
     END CATCH;
@@ -74,27 +84,26 @@ AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT OFF;
-    SET IMPLICIT_TRANSACTIONS OFF;
-    SET TRANSACTION ISOLATION LEVEL SERIALIZABLE;
 
     DECLARE @OwnTransaction bit = CASE WHEN @@TRANCOUNT = 0 THEN 1 ELSE 0 END;
     DECLARE @TargetCommentID bigint = @CommentID;
-    DECLARE @CommunityID bigint;
-
-    IF @OwnTransaction = 1
-        BEGIN TRANSACTION;
-    ELSE
-        SAVE TRANSACTION PublishComment;
 
     BEGIN TRY
-        SELECT @CommunityID = CommunityID
-        FROM social.Post
-        WHERE PostID = @PostID AND Status = 'PUBLISHED';
+        IF @OwnTransaction = 1
+            BEGIN TRANSACTION;
 
-        IF @CommunityID IS NULL OR NOT EXISTS (
-            SELECT 1
-            FROM auth.fn_CanPublishInCommunity(@AuthorProfileID, @CommunityID)
-        )
+        -- Keep the post published while adding a comment or its revision.
+        UPDATE p
+        SET Status = p.Status
+        FROM social.Post AS p
+        WHERE p.PostID = @PostID
+          AND p.Status = 'PUBLISHED'
+          AND EXISTS (
+              SELECT 1
+              FROM auth.fn_CanPublishInCommunity(@AuthorProfileID, p.CommunityID)
+          );
+
+        IF @@ROWCOUNT = 0
             THROW 51002, N'Comment or post is unavailable to this profile.', 1;
 
         IF @TargetCommentID IS NULL
@@ -105,15 +114,18 @@ BEGIN
 
             SET @TargetCommentID = CONVERT(bigint, SCOPE_IDENTITY());
         END
-        ELSE IF NOT EXISTS (
-            SELECT 1
-            FROM social.Comment WITH (UPDLOCK)
+        ELSE
+        BEGIN
+            UPDATE social.Comment
+            SET Status = Status
             WHERE CommentID = @TargetCommentID
               AND PostID = @PostID
               AND AuthorProfileID = @AuthorProfileID
-              AND Status = 'PUBLISHED'
-        )
-            THROW 51002, N'Comment or post is unavailable to this profile.', 1;
+              AND Status = 'PUBLISHED';
+
+            IF @@ROWCOUNT = 0
+                THROW 51002, N'Comment or post is unavailable to this profile.', 1;
+        END;
 
         INSERT INTO social.CommentRevision (CommentID, RevisionNo, Body)
         SELECT @TargetCommentID, COALESCE(MAX(RevisionNo), 0) + 1, @Body
@@ -121,15 +133,16 @@ BEGIN
         WHERE CommentID = @TargetCommentID;
 
         IF @OwnTransaction = 1
-            COMMIT TRANSACTION;
+            WHILE @@TRANCOUNT > 0
+                COMMIT TRANSACTION;
 
         SET @CommentID = @TargetCommentID;
     END TRY
     BEGIN CATCH
         IF @OwnTransaction = 1 AND XACT_STATE() <> 0
             ROLLBACK TRANSACTION;
-        ELSE IF @OwnTransaction = 0 AND XACT_STATE() = 1
-            ROLLBACK TRANSACTION PublishComment;
+        ELSE IF XACT_STATE() = 1 AND @CommentID IS NULL AND @TargetCommentID IS NOT NULL
+            DELETE FROM social.Comment WHERE CommentID = @TargetCommentID;
 
         THROW;
     END CATCH;
@@ -149,29 +162,27 @@ AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT OFF;
-    SET IMPLICIT_TRANSACTIONS OFF;
-    SET TRANSACTION ISOLATION LEVEL SERIALIZABLE;
 
     DECLARE @OwnTransaction bit = CASE WHEN @@TRANCOUNT = 0 THEN 1 ELSE 0 END;
     DECLARE @TargetDocumentID bigint = @DocumentID;
-    DECLARE @CommunityID bigint;
-
-    IF @OwnTransaction = 1
-        BEGIN TRANSACTION;
-    ELSE
-        SAVE TRANSACTION SaveDocumentVersion;
+    DECLARE @NewVersionID bigint;
 
     BEGIN TRY
-        SELECT @CommunityID = CommunityID
-        FROM social.Post
-        WHERE PostID = @PostID
-          AND AuthorProfileID = @AuthorProfileID
-          AND Status = 'PUBLISHED';
+        IF @OwnTransaction = 1
+            BEGIN TRANSACTION;
 
-        IF @CommunityID IS NULL OR NOT EXISTS (
-            SELECT 1
-            FROM auth.fn_CanPublishInCommunity(@AuthorProfileID, @CommunityID)
-        )
+        UPDATE p
+        SET Status = p.Status
+        FROM social.Post AS p
+        WHERE p.PostID = @PostID
+          AND p.AuthorProfileID = @AuthorProfileID
+          AND p.Status = 'PUBLISHED'
+          AND EXISTS (
+              SELECT 1
+              FROM auth.fn_CanPublishInCommunity(@AuthorProfileID, p.CommunityID)
+          );
+
+        IF @@ROWCOUNT = 0
             THROW 51003, N'Document or post is unavailable to this profile.', 1;
 
         IF @TargetDocumentID IS NULL
@@ -183,9 +194,8 @@ BEGIN
         END
         ELSE
         BEGIN
-            -- Updating the parent also locks it before assigning the next version number.
             UPDATE social.Document
-            SET Title = @Title, Description = @Description
+            SET Title = Title
             WHERE DocumentID = @TargetDocumentID AND PostID = @PostID;
 
             IF @@ROWCOUNT = 0
@@ -197,16 +207,31 @@ BEGIN
         FROM social.DocumentVersion
         WHERE DocumentID = @TargetDocumentID;
 
+        SET @NewVersionID = CONVERT(bigint, SCOPE_IDENTITY());
+
+        -- Change existing metadata after the new version has passed validation.
+        IF @DocumentID IS NOT NULL
+            UPDATE social.Document
+            SET Title = @Title, Description = @Description
+            WHERE DocumentID = @TargetDocumentID;
+
         IF @OwnTransaction = 1
-            COMMIT TRANSACTION;
+            WHILE @@TRANCOUNT > 0
+                COMMIT TRANSACTION;
 
         SET @DocumentID = @TargetDocumentID;
     END TRY
     BEGIN CATCH
         IF @OwnTransaction = 1 AND XACT_STATE() <> 0
             ROLLBACK TRANSACTION;
-        ELSE IF @OwnTransaction = 0 AND XACT_STATE() = 1
-            ROLLBACK TRANSACTION SaveDocumentVersion;
+        ELSE IF XACT_STATE() = 1
+        BEGIN
+            IF @NewVersionID IS NOT NULL
+                DELETE FROM social.DocumentVersion WHERE VersionID = @NewVersionID;
+
+            IF @DocumentID IS NULL AND @TargetDocumentID IS NOT NULL
+                DELETE FROM social.Document WHERE DocumentID = @TargetDocumentID;
+        END;
 
         THROW;
     END CATCH;

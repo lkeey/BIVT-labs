@@ -1,6 +1,6 @@
 -- Run after installing v2 in a disposable database, with a fresh connection.
 SET NOCOUNT ON;
-SET XACT_ABORT ON;
+SET XACT_ABORT OFF;
 SET IMPLICIT_TRANSACTIONS OFF;
 
 IF @@TRANCOUNT <> 0
