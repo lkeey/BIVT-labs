@@ -59,6 +59,20 @@ BEGIN TRY
         OR EXISTS (SELECT 1 FROM auth.fn_CanReadCommunity(@Sibling, @Community))
         THROW 51502, 'Membership must apply to the selected profile only.', 1;
 
+    BEGIN TRY
+        INSERT INTO social.MemberOf (ProfileID, CommunityID, [Role], MemberStatus)
+        VALUES (@Member, @Community, 'MEMBER', 'PENDING');
+        THROW 51560, 'A profile has multiple current memberships in one community.', 1;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() NOT IN (2601, 2627) THROW;
+    END CATCH;
+    INSERT INTO social.MemberOf (ProfileID, CommunityID, MemberStatus, JoinedAt, EndedAt)
+    VALUES (@Member, @Community, 'LEFT', '20260101', '20260102'),
+           (@Member, @Community, 'LEFT', '20260101', '20260102');
+    IF (SELECT COUNT(*) FROM social.MemberOf WHERE ProfileID = @Member AND CommunityID = @Community) <> 3
+        THROW 51561, 'Completed memberships with the same dates must be kept alongside the current one.', 1;
+
     EXEC social.usp_PublishPost @Owner, @Community, N'Пост: редакция 1', @Post OUTPUT;
     EXEC social.usp_PublishPost @Owner, @Community, N'Пост: редакция 2', @Post OUTPUT;
     EXEC social.usp_PublishComment @Member, @Post, N'Комментарий: редакция 1', @Comment OUTPUT;
@@ -82,8 +96,7 @@ BEGIN TRY
         )
         THROW 51519, 'The view must return exactly the latest post revision.', 1;
 
-    DECLARE @FileKey varchar(80) =
-        'documents/' + LOWER(REPLACE(CONVERT(varchar(36), NEWID()), '-', ''));
+    DECLARE @FileKey varchar(80) = 'documents/abcd0123abcd0123abcd0123abcd0123';
     EXEC social.usp_SaveDocumentVersion @AuthorProfileID = @Owner, @PostID = @Post,
         @Title = N'Документ к посту', @PlainText = N'Первая версия', @DocumentID = @Document OUTPUT;
     EXEC social.usp_SaveDocumentVersion @AuthorProfileID = @Owner, @PostID = @Post,
@@ -148,8 +161,7 @@ BEGIN TRY
         IF ERROR_NUMBER() <> 547 THROW;
     END CATCH;
     BEGIN TRY
-        DECLARE @InvalidKey varchar(80) =
-            'documents/' + LOWER(REPLACE(CONVERT(varchar(36), NEWID()), '-', ''));
+        DECLARE @InvalidKey varchar(80) = 'documents/abcd0123abcd0123abcd0123abcd0124';
         INSERT INTO social.DocumentVersion (DocumentID, VersionNo, FileName, StorageObjectKey, PlainText)
         VALUES (@Document, 3, N'attachment.pdf', @InvalidKey, N'Недопустимый двойной источник');
         THROW 51513, 'A document version accepted both a file and text.', 1;
@@ -172,6 +184,64 @@ BEGIN TRY
         IF ERROR_NUMBER() NOT IN (2601, 2627) THROW;
     END CATCH;
 
+    -- A failed first revision must leave neither a parent nor a revision behind.
+    BEGIN TRY
+        EXEC social.usp_PublishPost @Owner, @Community, N' ';
+        THROW 51562, 'A post accepted an empty first revision.', 1;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() <> 547 THROW;
+    END CATCH;
+    IF (SELECT COUNT(*) FROM social.Post WHERE CommunityID = @Community) <> 1
+        OR (SELECT COUNT(*) FROM social.PostRevision WHERE PostID = @Post) <> 2
+        THROW 51563, 'A failed first revision changed the posts or revisions.', 1;
+
+    BEGIN TRY
+        EXEC social.usp_PublishComment @Member, @Post, N' ';
+        THROW 51564, 'A comment accepted an empty first revision.', 1;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() <> 547 THROW;
+    END CATCH;
+    IF (SELECT COUNT(*) FROM social.Comment WHERE PostID = @Post) <> 1
+        OR (SELECT COUNT(*) FROM social.CommentRevision WHERE CommentID = @Comment) <> 2
+        THROW 51565, 'A failed first revision changed the comments or revisions.', 1;
+
+    BEGIN TRY
+        EXEC social.usp_SaveDocumentVersion @AuthorProfileID = @Owner, @PostID = @Post,
+            @Title = N'Другой документ', @FileName = N'attachment.pdf', @StorageObjectKey = @FileKey;
+        THROW 51566, 'A second document reused an existing storage key.', 1;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() NOT IN (2601, 2627) THROW;
+    END CATCH;
+    IF (SELECT COUNT(*) FROM social.Document WHERE PostID = @Post) <> 1
+        OR (SELECT COUNT(*) FROM social.DocumentVersion WHERE DocumentID = @Document) <> 2
+        THROW 51567, 'A failed first version changed the documents or versions.', 1;
+
+    BEGIN TRY
+        EXEC social.usp_SaveDocumentVersion @AuthorProfileID = @Owner, @PostID = @Post,
+            @Title = N' ', @Description = N'Новое описание',
+            @PlainText = N'Допустимый текст', @DocumentID = @Document;
+        THROW 51568, 'A document update accepted an empty title.', 1;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() <> 547 THROW;
+    END CATCH;
+    IF NOT EXISTS
+    (
+        SELECT 1 FROM social.Document
+        WHERE DocumentID = @Document AND Title = N'Документ к посту' AND [Description] IS NULL
+    )
+        OR (SELECT COUNT(*) FROM social.DocumentVersion WHERE DocumentID = @Document) <> 2
+        THROW 51569, 'A failed new version changed the existing document or its history.', 1;
+
+    -- Several text versions may omit the storage key.
+    INSERT INTO social.DocumentVersion (DocumentID, VersionNo, PlainText)
+    VALUES (@Document, 3, N'Ещё одна текстовая версия');
+    IF (SELECT COUNT(*) FROM social.DocumentVersion WHERE DocumentID = @Document AND StorageObjectKey IS NULL) <> 2
+        THROW 51570, 'Text versions must support multiple NULL storage keys.', 1;
+
     UPDATE auth.UserAccount SET AccountStatus = 'BLOCKED' WHERE UserID = @MemberAccount;
     INSERT INTO @Versions EXEC social.usp_GetDocumentVersion @Member, @Document;
     IF EXISTS (SELECT 1 FROM @Versions)
@@ -180,13 +250,13 @@ BEGIN TRY
     UPDATE social.Post SET Status = 'HIDDEN' WHERE PostID = @Post;
     INSERT INTO @Versions EXEC social.usp_GetDocumentVersion @Owner, @Document;
     IF EXISTS (SELECT 1 FROM @Versions)
-        OR (SELECT COUNT(*) FROM social.DocumentVersion WHERE DocumentID = @Document) <> 2
+        OR (SELECT COUNT(*) FROM social.DocumentVersion WHERE DocumentID = @Document) <> 3
         THROW 51517, 'Hiding a post must hide its attachment and preserve the versions.', 1;
 
     IF @@TRANCOUNT <> 1
         THROW 51518, 'Nested procedures changed the caller transaction count.', 1;
     ROLLBACK TRANSACTION;
-    PRINT 'PASS: 13 tables, profile ACL, revisions, document attachments, follow and reactions';
+    PRINT 'PASS: 13 tables, profile access, revisions, unique keys, rollback, follow and reactions';
 END TRY
 BEGIN CATCH
     IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
