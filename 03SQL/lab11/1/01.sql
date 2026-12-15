@@ -9,3 +9,4 @@ WHERE TABLE_SCHEMA = @SchemaName
   AND TABLE_NAME = @TableName
   AND DATA_TYPE IN (N'char', N'nchar', N'varchar', N'nvarchar', N'text', N'ntext')
 ORDER BY ORDINAL_POSITION;
+
