@@ -21,9 +21,9 @@ BEGIN
            CAST(CASE WHEN EXISTS
            (
                SELECT 1
-               FROM auth.UserAccount AS follower,
+               FROM social.UserNode AS follower,
                     social.Follows AS follows,
-                    auth.UserAccount AS followed
+                    social.UserNode AS followed
                WHERE MATCH(follower-(follows)->followed)
                  AND follower.UserID = @UserID
                  AND followed.UserID = @ProfileUserID
@@ -39,7 +39,7 @@ BEGIN
 END;
 GO
 
-/* A current membership is an edge without EndedAt; owner status is canonical. */
+/* Current membership is a relational row; owner status is canonical. */
 CREATE OR ALTER PROCEDURE social.usp_ListCommunities
     @UserID bigint,
     @AfterCommunityID bigint = NULL,
@@ -61,10 +61,10 @@ BEGIN
                ROW_NUMBER() OVER
                (PARTITION BY member.UserID, community.CommunityID
                 ORDER BY edge.MembershipID DESC) AS RowNo
-        FROM auth.UserAccount AS member,
-             social.MemberOf AS edge,
-             social.Community AS community
-        WHERE MATCH(member-(edge)->community)
+        FROM auth.UserAccount AS member
+            JOIN social.MemberOf AS edge ON edge.UserID = member.UserID
+            JOIN social.Community AS community ON community.CommunityID = edge.CommunityID
+            WHERE 1 = 1
           AND member.UserID = @UserID AND edge.EndedAt IS NULL
     )
     SELECT TOP (@Limit + 1)
@@ -96,10 +96,10 @@ BEGIN
                ROW_NUMBER() OVER
                (PARTITION BY member.UserID, community.CommunityID
                 ORDER BY edge.MembershipID DESC) AS RowNo
-        FROM auth.UserAccount AS member,
-             social.MemberOf AS edge,
-             social.Community AS community
-        WHERE MATCH(member-(edge)->community)
+        FROM auth.UserAccount AS member
+            JOIN social.MemberOf AS edge ON edge.UserID = member.UserID
+            JOIN social.Community AS community ON community.CommunityID = edge.CommunityID
+            WHERE 1 = 1
           AND member.UserID = @UserID
           AND community.CommunityID = @CommunityID
           AND edge.EndedAt IS NULL
@@ -140,8 +140,8 @@ BEGIN
     SELECT TOP (@Limit + 1) access.ContentID, access.CommunityID,
            access.AuthorUserID, revision.Body, access.PublishedAt
     FROM social.vAccessibleContent AS access
-    JOIN social.PostRevision AS revision
-      ON revision.ContentID = access.ContentID AND revision.IsCurrent = 1
+    JOIN social.vCurrentPostRevision AS revision
+      ON revision.ContentID = access.ContentID
     WHERE access.UserID = @UserID
       AND access.CommunityID = @CommunityID
       AND access.Kind = 'POST'
@@ -159,8 +159,8 @@ BEGIN
     SELECT access.ContentID, access.CommunityID, access.AuthorUserID,
            revision.Body, access.PublishedAt
     FROM social.vAccessibleContent AS access
-    JOIN social.PostRevision AS revision
-      ON revision.ContentID = access.ContentID AND revision.IsCurrent = 1
+    JOIN social.vCurrentPostRevision AS revision
+      ON revision.ContentID = access.ContentID
     WHERE access.UserID = @UserID
       AND access.ContentID = @PostID AND access.Kind = 'POST';
 
@@ -187,22 +187,18 @@ BEGIN
 
     ;WITH CommentParent AS
     (
-        SELECT comment.ContentID AS CommentID, post.ContentID AS PostID
-        FROM social.ContentItem AS comment,
-             social.CommentOn AS commentOn,
-             social.ContentItem AS post
-        WHERE MATCH(comment-(commentOn)->post)
-          AND post.ContentID = @PostID
-          AND comment.Kind = 'COMMENT' AND post.Kind = 'POST'
+        SELECT comment.ContentID AS CommentID, comment.ParentPostID AS PostID
+        FROM social.CommentOn AS comment
+        WHERE 1 = 1
+          AND comment.ParentPostID = @PostID
     )
     SELECT TOP (@Limit + 1) access.ContentID, parent.PostID,
            access.AuthorUserID, revision.Body, access.PublishedAt
     FROM CommentParent AS parent
     JOIN social.vAccessibleContent AS access
       ON access.ContentID = parent.CommentID AND access.UserID = @UserID
-    JOIN social.CommentRevision AS revision
-      ON revision.ContentID = access.ContentID AND revision.IsCurrent = 1
-     AND revision.CommentStatus = 'VISIBLE'
+    JOIN social.vCurrentCommentRevision AS revision
+      ON revision.ContentID = access.ContentID
     WHERE access.Kind = 'COMMENT'
       AND access.ContentID > ISNULL(@AfterContentID, 0)
     ORDER BY access.ContentID;
@@ -217,22 +213,18 @@ BEGIN
     SET NOCOUNT ON;
     ;WITH CommentParent AS
     (
-        SELECT comment.ContentID AS CommentID, post.ContentID AS PostID
-        FROM social.ContentItem AS comment,
-             social.CommentOn AS commentOn,
-             social.ContentItem AS post
-        WHERE MATCH(comment-(commentOn)->post)
+        SELECT comment.ContentID AS CommentID, comment.ParentPostID AS PostID
+        FROM social.CommentOn AS comment
+        WHERE 1 = 1
           AND comment.ContentID = @CommentID
-          AND comment.Kind = 'COMMENT' AND post.Kind = 'POST'
     )
     SELECT access.ContentID, parent.PostID, access.AuthorUserID,
            revision.Body, access.PublishedAt
     FROM CommentParent AS parent
     JOIN social.vAccessibleContent AS access
       ON access.ContentID = parent.CommentID AND access.UserID = @UserID
-    JOIN social.CommentRevision AS revision
-      ON revision.ContentID = access.ContentID AND revision.IsCurrent = 1
-     AND revision.CommentStatus = 'VISIBLE'
+    JOIN social.vCurrentCommentRevision AS revision
+      ON revision.ContentID = access.ContentID
     WHERE access.ContentID = @CommentID AND access.Kind = 'COMMENT';
 
     IF @@ROWCOUNT <> 1
@@ -241,7 +233,7 @@ END;
 GO
 
 /* Document list and file download intentionally have different projections. */
-CREATE OR ALTER PROCEDURE knowledge.usp_ListDocuments
+CREATE OR ALTER PROCEDURE social.usp_ListDocuments
     @UserID bigint,
     @CommunityID bigint,
     @AfterContentID bigint = NULL,
@@ -258,52 +250,40 @@ BEGIN
 
     SELECT TOP (@Limit + 1) access.ContentID, access.CommunityID,
            access.AuthorUserID, detail.Title, version.MimeType,
-           version.VersionNo, detail.DocumentStatus AS ProcessingStatus
+           version.VersionNo, CAST('READY' AS varchar(12)) AS ProcessingStatus
     FROM social.vAccessibleContent AS access
     JOIN social.DocumentDetail AS detail
       ON detail.ContentID = access.ContentID
-    JOIN knowledge.DocumentVersion AS version
-      ON version.ContentID = detail.ContentID AND version.IsCurrent = 1
+    JOIN social.vCurrentDocumentVersion AS version
+      ON version.ContentID = detail.ContentID
     WHERE access.UserID = @UserID
       AND access.CommunityID = @CommunityID
       AND access.Kind = 'DOCUMENT'
-      AND detail.DocumentStatus = 'READY'
       AND access.ContentID > ISNULL(@AfterContentID, 0)
     ORDER BY access.ContentID;
 END;
 GO
 
-/* Authors may inspect processing failures while the community remains readable. */
-CREATE OR ALTER PROCEDURE knowledge.usp_GetDocument
+/* Document metadata is protected by the same live community ACL. */
+CREATE OR ALTER PROCEDURE social.usp_GetDocument
     @UserID bigint,
     @DocumentID bigint
 AS
 BEGIN
     SET NOCOUNT ON;
-    ;WITH DocumentGraph AS
+    ;WITH DocumentLocation AS
     (
-        SELECT item.ContentID, community.CommunityID,
-               author.UserID AS AuthorUserID
-        FROM auth.UserAccount AS author,
-             social.Authored AS authored,
-             social.ContentItem AS item,
-             social.PublishedIn AS publishedIn,
-             social.Community AS community
-        WHERE MATCH(author-(authored)->item)
-          AND MATCH(item-(publishedIn)->community)
-          AND item.ContentID = @DocumentID
-          AND item.Kind = 'DOCUMENT' AND item.ContentStatus = 'PUBLISHED'
+        SELECT ContentID, CommunityID, AuthorUserID
+        FROM social.vAccessibleContent
+        WHERE UserID = @UserID AND ContentID = @DocumentID AND Kind = 'DOCUMENT'
     )
     SELECT graph.ContentID, graph.CommunityID, graph.AuthorUserID,
            detail.Title, version.MimeType, version.VersionNo,
-           detail.DocumentStatus AS ProcessingStatus
-    FROM DocumentGraph AS graph
+           CAST('READY' AS varchar(12)) AS ProcessingStatus
+    FROM DocumentLocation AS graph
     JOIN social.DocumentDetail AS detail ON detail.ContentID = graph.ContentID
-    JOIN knowledge.DocumentVersion AS version
-      ON version.ContentID = graph.ContentID AND version.IsCurrent = 1
-    CROSS APPLY auth.fn_UserCanReadCommunity(@UserID, graph.CommunityID) AS readable
-    WHERE detail.DocumentStatus = 'READY'
-       OR graph.AuthorUserID = @UserID;
+    JOIN social.vCurrentDocumentVersion AS version
+      ON version.ContentID = graph.ContentID;
 
     IF @@ROWCOUNT <> 1
         THROW 51209, N'Document is unavailable.', 1;
