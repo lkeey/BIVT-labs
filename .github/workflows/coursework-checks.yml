@@ -15,6 +15,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Check standalone SQL script matches the schema
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          database = Path('03SQL-CourseWork/database')
+          expected = b''.join(
+              b'-- ' + path.name.encode() + b'\n' + path.read_bytes() + b'\n'
+              for path in sorted(database.glob('[0-9][0-9]-*.sql'))
+          )
+          script = (database / 'run.sql').read_bytes()
+          start = b'-- BEGIN COURSEWORK SCHEMA\n'
+          end = b'-- END COURSEWORK SCHEMA\n'
+          assert script.split(start, 1)[1].split(end, 1)[0] == expected, 'Update the schema block in run.sql'
+          PY
       - name: Start disposable SQL Server 2025 Developer
         run: |
           docker run -d --name coursework-sql -e ACCEPT_EULA=Y \
@@ -49,6 +64,50 @@ jobs:
           sqlcmd_test -d CourseworkTest -i /tmp/coursework-database/tests/implicit-transactions.sql
           sqlcmd_test -d CourseworkTest -i /tmp/coursework-database/tests/post-trigger.sql
           bash 03SQL-CourseWork/database/tests/concurrent-revisions.sh
+      - name: Install and verify the defense database from run.sql
+        timeout-minutes: 3
+        env:
+          SQLCMDPASSWORD: 'Coursework-CI-Only-2026!'
+        run: |
+          sqlcmd_demo() {
+            docker exec -e SQLCMDPASSWORD coursework-sql \
+              /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -b -I -t 25 "$@"
+          }
+          sqlcmd_demo -d master -i /tmp/coursework-database/run.sql
+
+          if sqlcmd_demo -d master -i /tmp/coursework-database/run.sql > /tmp/defense-rerun.log 2>&1; then
+            echo 'Rerunning run.sql should refuse an existing database.'
+            exit 1
+          fi
+          cat /tmp/defense-rerun.log
+          grep -q 'Msg 51600' /tmp/defense-rerun.log
+
+          sqlcmd_demo -d CourseworkDemo -Q "
+            IF (SELECT COUNT(*) FROM sys.tables WHERE is_ms_shipped = 0) <> 13
+                OR (SELECT COUNT(*) FROM auth.UserAccount) <> 3
+                OR (SELECT COUNT(*) FROM auth.UserProfile) <> 4
+                OR (SELECT COUNT(*) FROM social.Community) <> 2
+                OR (SELECT COUNT(*) FROM social.MemberOf) <> 4
+                OR (SELECT COUNT(*) FROM social.Follow) <> 4
+                OR (SELECT COUNT(*) FROM social.Post) <> 3
+                OR (SELECT COUNT(*) FROM social.PostRevision) <> 4
+                OR (SELECT COUNT(*) FROM social.Comment) <> 2
+                OR (SELECT COUNT(*) FROM social.CommentRevision) <> 3
+                OR (SELECT COUNT(*) FROM social.Document) <> 2
+                OR (SELECT COUNT(*) FROM social.DocumentVersion) <> 3
+                OR (SELECT COUNT(*) FROM social.PostReaction) <> 4
+                OR (SELECT COUNT(*) FROM social.CommentReaction) <> 2
+                THROW 51605, 'The defense database has unexpected table or demo row counts.', 1;
+
+            IF NOT EXISTS (SELECT 1 FROM auth.fn_CanReadPost(2, 3))
+                OR EXISTS (SELECT 1 FROM auth.fn_CanReadPost(3, 3))
+                OR NOT EXISTS (SELECT 1 FROM social.Post WHERE PostID = 3 AND CommunityID = 2)
+                OR NOT EXISTS (SELECT 1 FROM social.DocumentVersion
+                    WHERE DocumentID = 2 AND VersionNo = 2
+                        AND StorageObjectKey = 'documents/00000000000000000000000000000001')
+                THROW 51606, 'The defense database has unexpected relationships or access.', 1;
+
+            PRINT 'PASS: standalone defense database, all 13 tables populated, safe rerun';"
       - name: Remove disposable container
         if: always()
         run: docker rm -f coursework-sql || true
