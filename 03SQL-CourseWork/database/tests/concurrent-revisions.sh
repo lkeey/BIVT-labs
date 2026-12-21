@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Run against the disposable CourseworkV2Test database in CI.
+# Run against the disposable CourseworkTest database in CI.
 login="concurrent-revisions-$$"
 sqlcmd() {
   docker exec -e SQLCMDPASSWORD "${COURSEWORK_SQL_CONTAINER:-coursework-sql}" /opt/mssql-tools18/bin/sqlcmd \
-    -S localhost -U sa -C -b -I -t 25 -d CourseworkV2Test -Q "$1"
+    -S localhost -U sa -C -b -I -t 25 -d CourseworkTest -Q "$1"
 }
 
 sqlcmd "

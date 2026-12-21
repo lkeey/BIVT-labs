@@ -1,7 +1,7 @@
-/* Run after schema installation, in a disposable coursework database.
-   All test data rolls back. Errors fail sqlcmd -b. */
+/* Run after the schema scripts in a disposable SQL Server database with sqlcmd -b.
+   Test rows are rolled back. XACT_ABORT is OFF to test individual rejections. */
 SET NOCOUNT ON;
-SET XACT_ABORT ON;
+SET XACT_ABORT OFF;
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_PADDING ON;
@@ -9,161 +9,254 @@ SET ANSI_WARNINGS ON;
 SET ARITHABORT ON;
 SET CONCAT_NULL_YIELDS_NULL ON;
 SET NUMERIC_ROUNDABORT OFF;
+
 BEGIN TRY
     BEGIN TRANSACTION;
-    IF (SELECT COUNT(*) FROM sys.tables WHERE is_node=1 OR is_edge=1) <> 2
-        THROW 51400, 'Expected exactly two graph tables.', 1;
-    IF OBJECT_ID(N'auth.ExternalIdentity',N'U') IS NOT NULL
-        THROW 51425, 'The external identity table is part of the old schema.', 1;
-    DECLARE @TestUID nvarchar(128)=CONCAT(N'smoke-web-',NEWID());
-    DECLARE @SignedIn TABLE (UserID bigint);
-    INSERT INTO @SignedIn EXEC auth.usp_GetOrCreateFirebaseUser @TestUID,N'old@example.invalid',N'Учебный пользователь';
-    INSERT INTO @SignedIn EXEC auth.usp_GetOrCreateFirebaseUser @TestUID,N'new@example.invalid',N'Изменённое имя';
-    IF (SELECT COUNT(*) FROM @SignedIn) <> 2
-        OR (SELECT COUNT(DISTINCT UserID) FROM @SignedIn) <> 1
-        OR NOT EXISTS (
-            SELECT 1 FROM auth.UserProfile AS profile
-            JOIN @SignedIn AS signedIn ON signedIn.UserID=profile.UserID
-            WHERE profile.DisplayName=N'Учебный пользователь')
-        THROW 51426, 'Web sign-in must reuse the original SQL user and profile.', 1;
-    DECLARE @Suffix nvarchar(36)=CONVERT(nvarchar(36),NEWID()), @Author bigint, @Reader bigint,
-            @Community bigint, @Post bigint, @Comment bigint, @Document bigint;
-    INSERT INTO auth.UserAccount(Login,EmailNormalized)
-    VALUES (N'smoke-author-'+@Suffix,N'author-'+@Suffix+N'@example.invalid');
-    SET @Author=CONVERT(bigint,SCOPE_IDENTITY());
-    INSERT INTO auth.UserAccount(Login,EmailNormalized)
-    VALUES (N'smoke-reader-'+@Suffix,N'reader-'+@Suffix+N'@example.invalid');
-    SET @Reader=CONVERT(bigint,SCOPE_IDENTITY());
-    IF (SELECT COUNT(*) FROM social.UserNode WHERE UserID IN (@Author,@Reader)) <> 2
-        THROW 51401, 'Account trigger did not create graph nodes.', 1;
-    INSERT INTO social.Community(OwnerUserID,Slug,CommunityName,Visibility)
-    VALUES (@Author,N'smoke-'+@Suffix,N'Smoke private community','PRIVATE');
-    SET @Community=CONVERT(bigint,SCOPE_IDENTITY());
-    IF EXISTS (SELECT 1 FROM auth.fn_UserCanReadCommunity(@Reader,@Community))
-        THROW 51402, 'Private community leaked to outsider.', 1;
-    EXEC social.usp_RequestMembership @Reader,@Community;
-    IF EXISTS (SELECT 1 FROM auth.fn_UserCanReadCommunity(@Reader,@Community))
-        THROW 51403, 'Pending membership grants access.', 1;
-    EXEC social.usp_SetMembership @Author,@Community,@Reader,'ACTIVE','MEMBER';
-    IF NOT EXISTS (SELECT 1 FROM auth.fn_UserCanReadCommunity(@Reader,@Community))
-        THROW 51404, 'Active membership lacks access.', 1;
-    DECLARE @Published TABLE(ContentID bigint,RevisionID bigint);
-    INSERT INTO @Published EXEC social.usp_PublishContent @Author,@Community,'POST',N'First post';
-    SELECT @Post=ContentID FROM @Published;
-    DELETE FROM @Published;
-    INSERT INTO @Published EXEC social.usp_PublishContent @Reader,@Community,'COMMENT',N'A comment',NULL,@Post;
-    SELECT @Comment=ContentID FROM @Published;
-    IF NOT EXISTS (SELECT 1 FROM social.CommentOn WHERE ContentID=@Comment AND ParentPostID=@Post)
-       OR NOT EXISTS (SELECT 1 FROM social.vContentLocation WHERE ContentID=@Comment AND CommunityID=@Community)
-        THROW 51405, 'Comment must inherit its parent post community.', 1;
-    DELETE FROM @Published;
-    INSERT INTO @Published EXEC social.usp_PublishContent @Reader,@Community,'COMMENT',N'Edited comment',NULL,@Post,@Comment;
-    IF (SELECT COUNT(*) FROM social.CommentRevision WHERE ContentID=@Comment) <> 2
-       OR NOT EXISTS (SELECT 1 FROM social.vCurrentCommentRevision WHERE ContentID=@Comment AND Body=N'Edited comment' AND RevisionNo=2)
-        THROW 51414, 'Comment history or current revision was not preserved.', 1;
-    DELETE FROM @Published;
-    INSERT INTO @Published EXEC social.usp_PublishContent @Author,@Community,'POST',N'Edited post',NULL,NULL,@Post;
-    IF (SELECT COUNT(*) FROM social.PostRevision WHERE ContentID=@Post) <> 2
-       OR NOT EXISTS (SELECT 1 FROM social.vCurrentPostRevision WHERE ContentID=@Post AND Body=N'Edited post' AND RevisionNo=2)
-        THROW 51415, 'Post history or current revision was not preserved.', 1;
-    EXEC social.usp_SetReaction @Reader,@Post,'LIKE';
-    EXEC social.usp_SetReaction @Reader,@Post,'HELPFUL';
-    IF (SELECT COUNT(*) FROM social.ReactTo WHERE UserID=@Reader AND ContentID=@Post) <> 1
-        THROW 51406, 'Reaction upsert duplicated a row.', 1;
-    EXEC social.usp_SetFollow @Reader,@Author,1;
-    EXEC social.usp_SetFollow @Reader,@Author,1;
-    DECLARE @Feed TABLE([Rank] bigint,ContentID bigint,Kind varchar(8),Score decimal(9,6),
-        ReasonCode varchar(40),ReasonText nvarchar(500),CommunityID bigint,AuthorUserID bigint);
-    INSERT INTO @Feed EXEC social.usp_BuildRecommendationFeed @Reader,50;
-    IF NOT EXISTS (SELECT 1 FROM @Feed WHERE ContentID=@Post AND ReasonCode='FOLLOWED_AUTHOR')
-        THROW 51407, 'Followed author absent from accessible feed.', 1;
-    DECLARE @Saved TABLE(ContentID bigint,DocumentVersionID bigint);
-    INSERT INTO @Saved EXEC social.usp_SaveDocumentVersion @Author,@Community,NULL,N'Original',N'demo.pdf','application/pdf',0x255044462D,NULL;
-    SELECT @Document=ContentID FROM @Saved;
-    DELETE FROM @Saved;
-    INSERT INTO @Saved EXEC social.usp_SaveDocumentVersion @Author,@Community,@Document,N'Updated',N'demo.PDF','application/pdf',0x255044462D32,NULL;
-    IF (SELECT COUNT(*) FROM social.DocumentVersion WHERE ContentID=@Document) <> 2
-        THROW 51408, 'Document history was not preserved.', 1;
-    IF NOT EXISTS (SELECT 1 FROM social.DocumentVersion WHERE ContentID=@Document AND VersionNo=1 AND FileBytes=0x255044462D)
-        THROW 51409, 'Original document bytes changed.', 1;
-    /* An existing document, even in the same community, cannot be a parent. */
-    SET XACT_ABORT OFF;
+
+    DECLARE @Tables TABLE (FullName nvarchar(257) NOT NULL PRIMARY KEY);
+    INSERT INTO @Tables (FullName) VALUES
+        (N'auth.UserAccount'), (N'auth.UserProfile'), (N'social.Community'),
+        (N'social.MemberOf'), (N'social.Follow'), (N'social.Post'), (N'social.PostRevision'),
+        (N'social.Comment'), (N'social.CommentRevision'), (N'social.Document'),
+        (N'social.DocumentVersion'), (N'social.PostReaction'), (N'social.CommentReaction');
+    IF (SELECT COUNT(*) FROM sys.tables WHERE is_ms_shipped = 0) <> 13
+        OR EXISTS (SELECT 1 FROM @Tables WHERE OBJECT_ID(FullName, N'U') IS NULL)
+        THROW 51500, 'Expected exactly the 13 v2 tables.', 1;
+
+    DECLARE @Suffix nvarchar(36) = CONVERT(nvarchar(36), NEWID()),
+            @OwnerAccount bigint, @MemberAccount bigint, @Owner bigint, @Member bigint,
+            @Sibling bigint, @Community bigint, @Post bigint, @Comment bigint, @Document bigint;
+    INSERT INTO auth.UserAccount (Login, EmailNormalized, PasswordHash, AccountStatus)
+    VALUES (N'smoke-owner-' + @Suffix, N'owner-' + @Suffix + N'@example.invalid', 'test-hash', 'ACTIVE');
+    SET @OwnerAccount = CONVERT(bigint, SCOPE_IDENTITY());
+    INSERT INTO auth.UserAccount (Login, EmailNormalized, PasswordHash, AccountStatus)
+    VALUES (N'smoke-member-' + @Suffix, N'member-' + @Suffix + N'@example.invalid', 'test-hash', 'ACTIVE');
+    SET @MemberAccount = CONVERT(bigint, SCOPE_IDENTITY());
+
+    INSERT INTO auth.UserProfile (UserID, DisplayName, ProfileVisibility, LogoID)
+    VALUES (@OwnerAccount, N'Автор', 'PUBLIC', '0123456789abcdef0123456789abcdef');
+    SET @Owner = CONVERT(bigint, SCOPE_IDENTITY());
+    INSERT INTO auth.UserProfile (UserID, DisplayName, ProfileVisibility)
+    VALUES (@MemberAccount, N'Участник', 'PUBLIC');
+    SET @Member = CONVERT(bigint, SCOPE_IDENTITY());
+    INSERT INTO auth.UserProfile (UserID, DisplayName, ProfileVisibility)
+    VALUES (@MemberAccount, N'Другой профиль участника', 'PUBLIC');
+    SET @Sibling = CONVERT(bigint, SCOPE_IDENTITY());
+
+    INSERT INTO social.Community (OwnerProfileID, CommunityName, Visibility)
+    VALUES (@Owner, N'Закрытое тестовое сообщество', 'PRIVATE');
+    SET @Community = CONVERT(bigint, SCOPE_IDENTITY());
+    INSERT INTO social.MemberOf (ProfileID, CommunityID, [Role], MemberStatus)
+    VALUES (@Member, @Community, 'MEMBER', 'PENDING');
+
+    IF NOT EXISTS (SELECT 1 FROM auth.fn_CanPublishInCommunity(@Owner, @Community))
+        OR EXISTS (SELECT 1 FROM auth.fn_CanReadCommunity(@Member, @Community))
+        OR EXISTS (SELECT 1 FROM auth.fn_CanReadCommunity(@Sibling, @Community))
+        THROW 51501, 'Owner, pending member or outsider has incorrect access.', 1;
+    UPDATE social.MemberOf SET MemberStatus = 'ACTIVE'
+    WHERE ProfileID = @Member AND CommunityID = @Community;
+    IF NOT EXISTS (SELECT 1 FROM auth.fn_CanPublishInCommunity(@Member, @Community))
+        OR EXISTS (SELECT 1 FROM auth.fn_CanReadCommunity(@Sibling, @Community))
+        THROW 51502, 'Membership must apply to the selected profile only.', 1;
+
     BEGIN TRY
-        UPDATE social.CommentOn SET ParentPostID=@Document WHERE ContentID=@Comment;
-        THROW 51416, 'Document was accepted as comment parent.', 1;
+        INSERT INTO social.MemberOf (ProfileID, CommunityID, [Role], MemberStatus)
+        VALUES (@Member, @Community, 'MEMBER', 'PENDING');
+        THROW 51560, 'A profile has multiple current memberships in one community.', 1;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() NOT IN (2601, 2627) THROW;
+    END CATCH;
+    INSERT INTO social.MemberOf (ProfileID, CommunityID, MemberStatus, JoinedAt, EndedAt)
+    VALUES (@Member, @Community, 'LEFT', '20260101', '20260102'),
+           (@Member, @Community, 'LEFT', '20260101', '20260102');
+    IF (SELECT COUNT(*) FROM social.MemberOf WHERE ProfileID = @Member AND CommunityID = @Community) <> 3
+        THROW 51561, 'Completed memberships with the same dates must be kept alongside the current one.', 1;
+
+    EXEC social.usp_PublishPost @Owner, @Community, N'Пост: редакция 1', @Post OUTPUT;
+    EXEC social.usp_PublishPost @Owner, @Community, N'Пост: редакция 2', @Post OUTPUT;
+    EXEC social.usp_PublishComment @Member, @Post, N'Комментарий: редакция 1', @Comment OUTPUT;
+    EXEC social.usp_PublishComment @Member, @Post, N'Комментарий: редакция 2', @Comment OUTPUT;
+
+    IF NOT EXISTS (SELECT 1 FROM social.Post WHERE PostID = @Post AND AuthorProfileID = @Owner AND Status = 'PUBLISHED')
+        OR (SELECT COUNT(*) FROM social.PostRevision WHERE PostID = @Post) <> 2
+        OR NOT EXISTS (SELECT 1 FROM social.PostRevision WHERE PostID = @Post AND RevisionNo = 1 AND Body = N'Пост: редакция 1')
+        THROW 51503, 'Editing a post must preserve the author and original revision.', 1;
+    IF NOT EXISTS (SELECT 1 FROM social.Comment WHERE CommentID = @Comment AND AuthorProfileID = @Member AND PostID = @Post)
+        OR (SELECT COUNT(*) FROM social.CommentRevision WHERE CommentID = @Comment) <> 2
+        OR NOT EXISTS (SELECT 1 FROM social.CommentRevision WHERE CommentID = @Comment AND RevisionNo = 1 AND Body = N'Комментарий: редакция 1')
+        OR NOT EXISTS (SELECT 1 FROM social.CommentRevision WHERE CommentID = @Comment AND RevisionNo = 2 AND Body = N'Комментарий: редакция 2')
+        THROW 51504, 'Editing a comment must preserve its parent and original revision.', 1;
+
+    IF (SELECT COUNT(*) FROM social.vw_LatestPostRevision WHERE PostID = @Post) <> 1
+        OR NOT EXISTS
+        (
+            SELECT 1 FROM social.vw_LatestPostRevision
+            WHERE PostID = @Post AND RevisionNo = 2 AND Body = N'Пост: редакция 2'
+        )
+        THROW 51519, 'The view must return exactly the latest post revision.', 1;
+
+    DECLARE @FileKey varchar(80) = 'documents/abcd0123abcd0123abcd0123abcd0123';
+    EXEC social.usp_SaveDocumentVersion @AuthorProfileID = @Owner, @PostID = @Post,
+        @Title = N'Документ к посту', @PlainText = N'Первая версия', @DocumentID = @Document OUTPUT;
+    EXEC social.usp_SaveDocumentVersion @AuthorProfileID = @Owner, @PostID = @Post,
+        @Title = N'Документ к посту', @FileName = N'attachment.pdf',
+        @StorageObjectKey = @FileKey, @DocumentID = @Document OUTPUT;
+    IF NOT EXISTS (SELECT 1 FROM social.Document WHERE DocumentID = @Document AND PostID = @Post)
+        OR (SELECT COUNT(*) FROM social.DocumentVersion WHERE DocumentID = @Document) <> 2
+        THROW 51505, 'Document must belong to a post and retain its versions.', 1;
+
+    DECLARE @Versions TABLE (
+        DocumentID bigint, PostID bigint, Title nvarchar(250), [Description] nvarchar(2000),
+        VersionID bigint, VersionNo int, FileName nvarchar(260), StorageObjectKey varchar(80),
+        PlainText nvarchar(max), CreatedAt datetime2(3)
+    );
+    INSERT INTO @Versions EXEC social.usp_GetDocumentVersion @Member, @Document;
+    IF (SELECT COUNT(*) FROM @Versions) <> 1
+        OR NOT EXISTS (SELECT 1 FROM @Versions WHERE PostID = @Post AND VersionNo = 2 AND StorageObjectKey = @FileKey)
+        THROW 51506, 'An active member did not receive the latest document version.', 1;
+    DELETE FROM @Versions;
+    INSERT INTO @Versions EXEC social.usp_GetDocumentVersion @Member, @Document, 1;
+    IF (SELECT COUNT(*) FROM @Versions) <> 1
+        OR NOT EXISTS (SELECT 1 FROM @Versions WHERE VersionNo = 1 AND PlainText = N'Первая версия')
+        THROW 51507, 'The original document version was lost.', 1;
+    DELETE FROM @Versions;
+    INSERT INTO @Versions EXEC social.usp_GetDocumentVersion @Sibling, @Document;
+    IF EXISTS (SELECT 1 FROM @Versions)
+        THROW 51508, 'A sibling profile can read a private attachment.', 1;
+
+    INSERT INTO social.Follow (FollowerProfileID, FollowedProfileID)
+    VALUES (@Member, @Owner), (@Sibling, @Owner);
+    INSERT INTO social.PostReaction (ProfileID, PostID, ReactionType)
+    VALUES (@Member, @Post, 'LIKE'), (@Owner, @Post, 'HELPFUL');
+    INSERT INTO social.CommentReaction (ProfileID, CommentID, ReactionType)
+    VALUES (@Owner, @Comment, 'LIKE');
+    UPDATE social.PostReaction SET ReactionType = 'HELPFUL' WHERE ProfileID = @Member AND PostID = @Post;
+
+    DECLARE @Feed TABLE (
+        PostID bigint, CommunityID bigint, AuthorProfileID bigint, PublishedAt datetime2(3),
+        RevisionNo int, Body nvarchar(max)
+    );
+    INSERT INTO @Feed EXEC social.usp_ListFeed @Member;
+    IF NOT EXISTS (SELECT 1 FROM @Feed WHERE PostID = @Post AND RevisionNo = 2 AND Body = N'Пост: редакция 2')
+        THROW 51509, 'Feed did not return the latest text of the accessible post.', 1;
+    DELETE FROM @Feed;
+    INSERT INTO @Feed EXEC social.usp_ListFeed @Sibling;
+    IF EXISTS (SELECT 1 FROM @Feed WHERE PostID = @Post)
+        THROW 51510, 'A private followed post leaked into the sibling profile feed.', 1;
+
+    BEGIN TRY
+        DECLARE @DeniedComment bigint;
+        EXEC social.usp_PublishComment @Sibling, @Post, N'Недопустимый комментарий', @DeniedComment OUTPUT;
+        THROW 51511, 'A profile without membership published to a private post.', 1;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() <> 51002 THROW;
+    END CATCH;
+    BEGIN TRY
+        UPDATE social.Document SET PostID = -1 WHERE DocumentID = @Document;
+        THROW 51512, 'A document was attached to a nonexistent post.', 1;
     END TRY
     BEGIN CATCH
         IF ERROR_NUMBER() <> 547 THROW;
     END CATCH;
-    SET XACT_ABORT ON;
-    DECLARE @Download TABLE(DocumentVersionID bigint,FileName nvarchar(260),MimeType varchar(127),
-        SizeBytes bigint,SHA256 binary(32),FileBytes varbinary(max),PlainText nvarchar(max),StorageObjectKey varchar(80));
-    INSERT INTO @Download EXEC social.usp_GetDocumentFile @Reader,@Document;
-    IF NOT EXISTS (SELECT 1 FROM @Download WHERE FileName=N'demo.PDF'
-        AND MimeType='application/pdf' AND FileBytes=0x255044462D32 AND SizeBytes=6
-        AND SHA256=HASHBYTES('SHA2_256',0x255044462D32))
-        THROW 51417, 'Download did not return latest bytes and computed metadata.', 1;
-    IF NOT EXISTS (SELECT 1 FROM ops.AuditEvent
-                   WHERE ActorUserID=@Author AND EventType='UPLOAD' AND EntityID=@Document)
-        THROW 51421, 'Upload was not recorded in the audit log.', 1;
-    DELETE FROM @Saved;
-    INSERT INTO @Saved EXEC social.usp_SaveDocumentVersion
-        @Author,@Community,NULL,N'Text note',N'','text/plain',NULL,N'Plain text';
-    IF NOT EXISTS (SELECT 1 FROM social.DocumentVersion AS version
-                   JOIN @Saved AS saved ON saved.DocumentVersionID=version.DocumentVersionID
-                   WHERE version.FileName IS NULL AND version.MimeType='text/plain'
-                     AND version.PlainText=N'Plain text')
-        THROW 51422, 'Text note was not saved with computed MIME type.', 1;
-    DECLARE @Image bigint;
-    DECLARE @UploadAccess TABLE(CanUpload bit);
-    INSERT INTO @UploadAccess EXEC social.usp_CheckDocumentUpload @Author,@Community,@Document;
-    IF NOT EXISTS (SELECT 1 FROM @UploadAccess WHERE CanUpload=1)
-        THROW 51423, 'Document author cannot upload a new image version.', 1;
-    DELETE FROM @UploadAccess;
-    INSERT INTO @UploadAccess EXEC social.usp_CheckDocumentUpload @Reader,@Community,@Document;
-    IF EXISTS (SELECT 1 FROM @UploadAccess)
-        THROW 51424, 'A member can upload a version of another author''s document.', 1;
-    DELETE FROM @Saved;
-    INSERT INTO @Saved EXEC social.usp_SaveDocumentVersion
-        @Author,@Community,NULL,N'Image',N'picture.JPEG','image/jpeg',NULL,NULL,'documents/0123456789abcdef0123456789abcdef';
-    SELECT @Image=ContentID FROM @Saved;
-    DELETE FROM @Download;
-    INSERT INTO @Download EXEC social.usp_GetDocumentFile @Reader,@Image;
-    IF NOT EXISTS (SELECT 1 FROM @Download WHERE MimeType='image/jpeg'
-        AND StorageObjectKey='documents/0123456789abcdef0123456789abcdef'
-        AND FileBytes IS NULL AND PlainText IS NULL AND SizeBytes IS NULL AND SHA256 IS NULL)
-        THROW 51425, 'Image storage reference or download metadata is wrong.', 1;
-    EXEC social.usp_SetMembership @Author,@Community,@Reader,'BLOCKED','MEMBER';
-    IF EXISTS (SELECT 1 FROM social.vAccessibleContent WHERE UserID=@Reader AND CommunityID=@Community)
-        THROW 51410, 'Blocked reader can see content.', 1;
-    EXEC social.usp_RevokeContentAccess @Author,@Document,'DELETED','DOCUMENT';
-    IF EXISTS (SELECT 1 FROM social.vAccessibleContent WHERE ContentID=@Document)
-        THROW 51411, 'Deleted document remains accessible.', 1;
-    IF (SELECT COUNT(*) FROM social.DocumentVersion WHERE ContentID=@Document) <> 2
-        THROW 51412, 'Soft deletion destroyed document versions.', 1;
-    EXEC social.usp_ModerateContent @Author,@Post;
-    IF EXISTS (SELECT 1 FROM social.vAccessibleContent WHERE ContentID IN (@Post,@Comment))
-        THROW 51413, 'Moderated post or comment remains accessible.', 1;
-    EXEC social.usp_RevokeContentAccess @Author,@Post,'DELETED','POST';
-    IF (SELECT COUNT(*) FROM social.ContentItem WHERE ContentID IN (@Post,@Comment) AND ContentStatus='DELETED') <> 2
-        THROW 51419, 'Revocation did not cascade to the comment.', 1;
-    DECLARE @OtherCommunity bigint;
-    INSERT INTO social.Community(OwnerUserID,Slug,CommunityName)
-    VALUES (@Author,N'smoke-other-'+@Suffix,N'Other smoke community');
-    SET @OtherCommunity=CONVERT(bigint,SCOPE_IDENTITY());
-    UPDATE social.ContentItem SET ContentStatus='PUBLISHED' WHERE ContentID=@Post;
-    IF NOT EXISTS (SELECT 1 FROM social.vAccessibleContent WHERE UserID=@Author AND ContentID=@Post)
-        THROW 51420, 'Cross-community fixture requires an accessible parent.', 1;
-    /* Last negative procedure test: its THROW may doom the outer transaction. */
     BEGIN TRY
-        EXEC social.usp_PublishContent @Author,@OtherCommunity,'COMMENT',N'Cross-community',NULL,@Post;
-        THROW 51418, 'Cross-community comment was accepted.', 1;
+        DECLARE @InvalidKey varchar(80) = 'documents/abcd0123abcd0123abcd0123abcd0124';
+        INSERT INTO social.DocumentVersion (DocumentID, VersionNo, FileName, StorageObjectKey, PlainText)
+        VALUES (@Document, 3, N'attachment.pdf', @InvalidKey, N'Недопустимый двойной источник');
+        THROW 51513, 'A document version accepted both a file and text.', 1;
     END TRY
     BEGIN CATCH
-        IF ERROR_NUMBER() <> 51005 THROW;
+        IF ERROR_NUMBER() <> 547 THROW;
     END CATCH;
+    BEGIN TRY
+        INSERT INTO social.Follow (FollowerProfileID, FollowedProfileID) VALUES (@Member, @Member);
+        THROW 51514, 'A profile followed itself.', 1;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() <> 547 THROW;
+    END CATCH;
+    BEGIN TRY
+        INSERT INTO social.PostReaction (ProfileID, PostID, ReactionType) VALUES (@Member, @Post, 'LIKE');
+        THROW 51515, 'A profile has multiple reactions to one post.', 1;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() NOT IN (2601, 2627) THROW;
+    END CATCH;
+
+    -- A failed first revision must leave neither a parent nor a revision behind.
+    BEGIN TRY
+        EXEC social.usp_PublishPost @Owner, @Community, N' ';
+        THROW 51562, 'A post accepted an empty first revision.', 1;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() <> 547 THROW;
+    END CATCH;
+    IF (SELECT COUNT(*) FROM social.Post WHERE CommunityID = @Community) <> 1
+        OR (SELECT COUNT(*) FROM social.PostRevision WHERE PostID = @Post) <> 2
+        THROW 51563, 'A failed first revision changed the posts or revisions.', 1;
+
+    BEGIN TRY
+        EXEC social.usp_PublishComment @Member, @Post, N' ';
+        THROW 51564, 'A comment accepted an empty first revision.', 1;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() <> 547 THROW;
+    END CATCH;
+    IF (SELECT COUNT(*) FROM social.Comment WHERE PostID = @Post) <> 1
+        OR (SELECT COUNT(*) FROM social.CommentRevision WHERE CommentID = @Comment) <> 2
+        THROW 51565, 'A failed first revision changed the comments or revisions.', 1;
+
+    BEGIN TRY
+        EXEC social.usp_SaveDocumentVersion @AuthorProfileID = @Owner, @PostID = @Post,
+            @Title = N'Другой документ', @FileName = N'attachment.pdf', @StorageObjectKey = @FileKey;
+        THROW 51566, 'A second document reused an existing storage key.', 1;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() NOT IN (2601, 2627) THROW;
+    END CATCH;
+    IF (SELECT COUNT(*) FROM social.Document WHERE PostID = @Post) <> 1
+        OR (SELECT COUNT(*) FROM social.DocumentVersion WHERE DocumentID = @Document) <> 2
+        THROW 51567, 'A failed first version changed the documents or versions.', 1;
+
+    BEGIN TRY
+        EXEC social.usp_SaveDocumentVersion @AuthorProfileID = @Owner, @PostID = @Post,
+            @Title = N' ', @Description = N'Новое описание',
+            @PlainText = N'Допустимый текст', @DocumentID = @Document;
+        THROW 51568, 'A document update accepted an empty title.', 1;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() <> 547 THROW;
+    END CATCH;
+    IF NOT EXISTS
+    (
+        SELECT 1 FROM social.Document
+        WHERE DocumentID = @Document AND Title = N'Документ к посту' AND [Description] IS NULL
+    )
+        OR (SELECT COUNT(*) FROM social.DocumentVersion WHERE DocumentID = @Document) <> 2
+        THROW 51569, 'A failed new version changed the existing document or its history.', 1;
+
+    -- Several text versions may omit the storage key.
+    INSERT INTO social.DocumentVersion (DocumentID, VersionNo, PlainText)
+    VALUES (@Document, 3, N'Ещё одна текстовая версия');
+    IF (SELECT COUNT(*) FROM social.DocumentVersion WHERE DocumentID = @Document AND StorageObjectKey IS NULL) <> 2
+        THROW 51570, 'Text versions must support multiple NULL storage keys.', 1;
+
+    UPDATE auth.UserAccount SET AccountStatus = 'BLOCKED' WHERE UserID = @MemberAccount;
+    INSERT INTO @Versions EXEC social.usp_GetDocumentVersion @Member, @Document;
+    IF EXISTS (SELECT 1 FROM @Versions)
+        THROW 51516, 'A blocked account still reads through its active member profile.', 1;
+
+    UPDATE social.Post SET Status = 'HIDDEN' WHERE PostID = @Post;
+    INSERT INTO @Versions EXEC social.usp_GetDocumentVersion @Owner, @Document;
+    IF EXISTS (SELECT 1 FROM @Versions)
+        OR (SELECT COUNT(*) FROM social.DocumentVersion WHERE DocumentID = @Document) <> 3
+        THROW 51517, 'Hiding a post must hide its attachment and preserve the versions.', 1;
+
+    IF @@TRANCOUNT <> 1
+        THROW 51518, 'Nested procedures changed the caller transaction count.', 1;
     ROLLBACK TRANSACTION;
-    PRINT 'PASS: normalized content, history, ACL, graph and computed document metadata';
+    PRINT 'PASS: 13 tables, profile access, revisions, unique keys, rollback, follow and reactions';
 END TRY
 BEGIN CATCH
     IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
