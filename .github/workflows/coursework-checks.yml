@@ -63,6 +63,9 @@ jobs:
           sqlcmd_test -d CourseworkTest -i /tmp/coursework-database/tests/smoke.sql
           sqlcmd_test -d CourseworkTest -i /tmp/coursework-database/tests/implicit-transactions.sql
           sqlcmd_test -d CourseworkTest -i /tmp/coursework-database/tests/post-trigger.sql
+          sqlcmd_test -d CourseworkTest -i /tmp/coursework-database/tests/defense-triggers.sql
+          sqlcmd_test -d CourseworkTest -i /tmp/coursework-database/tests/defense-objects.sql
+          sqlcmd_test -d CourseworkTest -i /tmp/coursework-database/tests/defense-security.sql
           bash 03SQL-CourseWork/database/tests/concurrent-revisions.sh
       - name: Install and verify the defense database from run.sql
         timeout-minutes: 3
@@ -84,6 +87,10 @@ jobs:
 
           sqlcmd_demo -d CourseworkDemo -Q "
             IF (SELECT COUNT(*) FROM sys.tables WHERE is_ms_shipped = 0) <> 13
+                OR (SELECT COUNT(*) FROM sys.views WHERE is_ms_shipped = 0) <> 4
+                OR (SELECT COUNT(*) FROM sys.objects WHERE type IN ('FN','IF','TF') AND is_ms_shipped = 0) <> 4
+                OR (SELECT COUNT(*) FROM sys.procedures WHERE is_ms_shipped = 0) <> 6
+                OR (SELECT COUNT(*) FROM sys.triggers WHERE is_ms_shipped = 0) <> 3
                 OR (SELECT COUNT(*) FROM auth.UserAccount) <> 3
                 OR (SELECT COUNT(*) FROM auth.UserProfile) <> 4
                 OR (SELECT COUNT(*) FROM social.Community) <> 2

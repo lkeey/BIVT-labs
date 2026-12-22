@@ -242,6 +242,8 @@ RETURN
     WHERE p.ProfileID = @ProfileID
       AND c.CommunityID = @CommunityID
       AND a.AccountStatus = 'ACTIVE'
+      -- A restricted database user may use only profiles of their own account.
+      AND (ISNULL(IS_MEMBER(N'coursework_user'), 0) = 0 OR a.Login = USER_NAME())
       AND NOT EXISTS
       (
           SELECT 1
@@ -655,6 +657,50 @@ BEGIN
 END;
 GO
 
+CREATE OR ALTER TRIGGER social.trg_Comment_PreservePublication
+ON social.Comment
+AFTER UPDATE
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF EXISTS
+    (
+        SELECT 1
+        FROM inserted AS i
+        JOIN deleted AS d ON d.CommentID = i.CommentID
+        WHERE d.PublishedAt IS NOT NULL
+          AND
+          (
+              i.AuthorProfileID <> d.AuthorProfileID
+              OR i.PostID <> d.PostID
+              OR i.PublishedAt IS NULL
+              OR i.PublishedAt <> d.PublishedAt
+          )
+    )
+        THROW 52003, N'A published comment keeps its author, post and publication time.', 1;
+END;
+GO
+
+CREATE OR ALTER TRIGGER social.trg_Document_PreservePost
+ON social.Document
+AFTER UPDATE
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF EXISTS
+    (
+        SELECT 1
+        FROM inserted AS i
+        JOIN deleted AS d ON d.DocumentID = i.DocumentID
+        JOIN social.DocumentVersion AS v ON v.DocumentID = d.DocumentID
+        WHERE i.PostID <> d.PostID
+    )
+        THROW 52004, N'A document with saved versions keeps its original post.', 1;
+END;
+GO
+
 -- 04-unique-views.sql
 -- Uniqueness for the two subsets, using indexed views as in lab 13.
 SET ANSI_NULLS ON;
@@ -735,6 +781,96 @@ BEGIN CATCH
     IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
     THROW;
 END CATCH;
+GO
+
+-- 05-defense-objects.sql
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER FUNCTION auth.fn_HasReadAccess
+(
+    @ProfileID bigint,
+    @PostID bigint
+)
+RETURNS bit
+AS
+BEGIN
+    IF EXISTS (SELECT 1 FROM auth.fn_CanReadPost(@ProfileID, @PostID))
+        RETURN 1;
+
+    RETURN 0;
+END;
+GO
+
+CREATE OR ALTER VIEW auth.vw_ProfileEditor
+AS
+    SELECT ProfileID, UserID, DisplayName, Bio, ProfileVisibility, LogoID
+    FROM auth.UserProfile;
+GO
+
+CREATE OR ALTER PROCEDURE social.usp_ListCommunityStats
+    @ProfileID bigint
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @CommunityID bigint, @CommunityName nvarchar(160);
+    DECLARE @Stats TABLE
+    (
+        CommunityID bigint,
+        CommunityName nvarchar(160),
+        PublishedPostCount int
+    );
+
+    -- The cursor iterates only communities accessible to the selected profile.
+    DECLARE CommunityCursor CURSOR LOCAL FAST_FORWARD FOR
+        SELECT c.CommunityID, c.CommunityName
+        FROM social.Community AS c
+        CROSS APPLY auth.fn_CanReadCommunity(@ProfileID, c.CommunityID) AS access
+        ORDER BY c.CommunityID;
+
+    OPEN CommunityCursor;
+    FETCH NEXT FROM CommunityCursor INTO @CommunityID, @CommunityName;
+
+    WHILE @@FETCH_STATUS = 0
+    BEGIN
+        -- Recheck access while counting, and include communities with no posts.
+        INSERT INTO @Stats (CommunityID, CommunityName, PublishedPostCount)
+        SELECT access.CommunityID, @CommunityName, COUNT(p.PostID)
+        FROM auth.fn_CanReadCommunity(@ProfileID, @CommunityID) AS access
+        LEFT JOIN social.Post AS p ON p.CommunityID = access.CommunityID AND p.Status = 'PUBLISHED'
+        GROUP BY access.CommunityID;
+
+        FETCH NEXT FROM CommunityCursor INTO @CommunityID, @CommunityName;
+    END;
+
+    CLOSE CommunityCursor;
+    DEALLOCATE CommunityCursor;
+
+    SELECT CommunityID, CommunityName, PublishedPostCount
+    FROM @Stats
+    ORDER BY CommunityID;
+END;
+GO
+
+-- 06-security.sql
+-- End users work through procedures and functions.
+IF DATABASE_PRINCIPAL_ID(N'coursework_user') IS NULL
+    CREATE ROLE coursework_user AUTHORIZATION dbo;
+GO
+
+GRANT SELECT ON OBJECT::auth.fn_CanReadCommunity TO coursework_user;
+GRANT SELECT ON OBJECT::auth.fn_CanPublishInCommunity TO coursework_user;
+GRANT SELECT ON OBJECT::auth.fn_CanReadPost TO coursework_user;
+GRANT EXECUTE ON OBJECT::auth.fn_HasReadAccess TO coursework_user;
+
+GRANT EXECUTE ON OBJECT::social.usp_ListFeed TO coursework_user;
+GRANT EXECUTE ON OBJECT::social.usp_GetDocumentVersion TO coursework_user;
+GRANT EXECUTE ON OBJECT::social.usp_PublishPost TO coursework_user;
+GRANT EXECUTE ON OBJECT::social.usp_PublishComment TO coursework_user;
+GRANT EXECUTE ON OBJECT::social.usp_SaveDocumentVersion TO coursework_user;
+GRANT EXECUTE ON OBJECT::social.usp_ListCommunityStats TO coursework_user;
 GO
 
 -- END COURSEWORK SCHEMA
@@ -940,5 +1076,80 @@ END TRY
 BEGIN CATCH
     IF ERROR_NUMBER() <> 52002 THROW;
     SELECT N'Изменение сообщества отклонено' AS Result, ERROR_NUMBER() AS ErrorNumber;
+END CATCH;
+GO
+
+-- Изменяемое представление. Все три операции выполняются над UserProfile.
+BEGIN TRANSACTION;
+INSERT INTO auth.vw_ProfileEditor (UserID, DisplayName)
+VALUES (2, N'Временный профиль');
+UPDATE auth.vw_ProfileEditor SET DisplayName = N'Изменённый профиль'
+WHERE UserID = 2 AND DisplayName = N'Временный профиль';
+SELECT ProfileID, UserID, DisplayName FROM auth.vw_ProfileEditor
+WHERE UserID = 2 AND DisplayName = N'Изменённый профиль';
+DELETE FROM auth.vw_ProfileEditor
+WHERE UserID = 2 AND DisplayName = N'Изменённый профиль';
+ROLLBACK TRANSACTION;
+GO
+
+-- Триггеры защищают опубликованный комментарий и документ с версиями.
+BEGIN TRY
+    UPDATE social.Comment SET AuthorProfileID = 1 WHERE CommentID = 2;
+    THROW 51608, N'Триггер комментария не сработал.', 1;
+END TRY
+BEGIN CATCH
+    IF ERROR_NUMBER() <> 52003 THROW;
+    SELECT N'Изменение автора комментария отклонено' AS Result, ERROR_NUMBER() AS ErrorNumber;
+END CATCH;
+
+BEGIN TRY
+    UPDATE social.Document SET PostID = 1 WHERE DocumentID = 1;
+    THROW 51609, N'Триггер документа не сработал.', 1;
+END TRY
+BEGIN CATCH
+    IF ERROR_NUMBER() <> 52004 THROW;
+    SELECT N'Перенос документа отклонён' AS Result, ERROR_NUMBER() AS ErrorNumber;
+END CATCH;
+GO
+
+-- Курсорная процедура перебирает сообщества, доступные выбранному профилю.
+EXEC social.usp_ListCommunityStats 2;
+GO
+
+-- Ограниченный пользователь БД. Имя пользователя совпадает с Login аккаунта.
+CREATE USER anna WITHOUT LOGIN;
+CREATE USER maxim WITHOUT LOGIN;
+ALTER ROLE coursework_user ADD MEMBER anna;
+ALTER ROLE coursework_user ADD MEMBER maxim;
+GO
+
+-- Пользователь Анна видит закрытый пост только от своего учебного профиля.
+BEGIN TRY
+    EXECUTE AS USER = 'anna';
+    SELECT USER_NAME() AS DatabaseUser,
+           auth.fn_HasReadAccess(2, 3) AS OwnProfileAccess,
+           auth.fn_HasReadAccess(3, 3) AS PersonalProfileAccess,
+           auth.fn_HasReadAccess(1, 3) AS OtherAccountAccess,
+           ISNULL(HAS_PERMS_BY_NAME('social.Post', 'OBJECT', 'SELECT'), 0) AS DirectTableAccess;
+    EXEC social.usp_ListFeed 2;
+    EXEC social.usp_GetDocumentVersion 2, 2;
+    REVERT;
+END TRY
+BEGIN CATCH
+    IF USER_NAME() = N'anna' REVERT;
+    THROW;
+END CATCH;
+GO
+
+-- Максим не состоит в закрытом сообществе и видит только доступную ленту.
+BEGIN TRY
+    EXECUTE AS USER = 'maxim';
+    SELECT USER_NAME() AS DatabaseUser, auth.fn_HasReadAccess(4, 3) AS PrivatePostAccess;
+    EXEC social.usp_ListFeed 4;
+    REVERT;
+END TRY
+BEGIN CATCH
+    IF USER_NAME() = N'maxim' REVERT;
+    THROW;
 END CATCH;
 GO
