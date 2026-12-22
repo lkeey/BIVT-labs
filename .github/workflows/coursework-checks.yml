@@ -94,7 +94,7 @@ jobs:
                 OR (SELECT COUNT(*) FROM social.Comment) <> 2
                 OR (SELECT COUNT(*) FROM social.CommentRevision) <> 3
                 OR (SELECT COUNT(*) FROM social.Document) <> 2
-                OR (SELECT COUNT(*) FROM social.DocumentVersion) <> 3
+                OR (SELECT COUNT(*) FROM social.DocumentVersion) <> 5
                 OR (SELECT COUNT(*) FROM social.PostReaction) <> 4
                 OR (SELECT COUNT(*) FROM social.CommentReaction) <> 2
                 THROW 51605, 'The defense database has unexpected table or demo row counts.', 1;
@@ -105,6 +105,16 @@ jobs:
                 OR NOT EXISTS (SELECT 1 FROM social.DocumentVersion
                     WHERE DocumentID = 2 AND VersionNo = 2
                         AND StorageObjectKey = 'documents/00000000000000000000000000000001')
+                OR NOT EXISTS (SELECT 1 FROM auth.UserProfile
+                    WHERE ProfileID = 1 AND LogoID = '00000000000000000000000000000001')
+                OR NOT EXISTS (SELECT 1 FROM auth.UserProfile
+                    WHERE ProfileID = 2 AND LogoID = '00000000000000000000000000000002')
+                OR NOT EXISTS (SELECT 1 FROM social.DocumentVersion
+                    WHERE DocumentID = 1 AND VersionNo = 2
+                        AND StorageObjectKey = 'documents/00000000000000000000000000000002')
+                OR NOT EXISTS (SELECT 1 FROM social.DocumentVersion
+                    WHERE DocumentID = 1 AND VersionNo = 3
+                        AND StorageObjectKey = 'documents/00000000000000000000000000000003')
                 THROW 51606, 'The defense database has unexpected relationships or access.', 1;
 
             PRINT 'PASS: standalone defense database, all 13 tables populated, safe rerun';"

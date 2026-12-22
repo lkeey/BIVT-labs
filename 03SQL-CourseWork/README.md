@@ -17,7 +17,18 @@
 отдельными строками. Версия документа содержит введённый текст или пару
 `FileName` и `StorageObjectKey`. Для файлов предусмотрены ключи Firestore
 вида `documents/{id}`, для аватаров — `LogoID`, соответствующий идентификатору
-в коллекции `logos`. [Пример PDF в Firestore](https://console.firebase.google.com/project/lkeey-db/firestore/databases/-default-/data/~2Fdocuments~2F00000000000000000000000000000001).
+в коллекции `logos`.
+
+## Файлы в Firestore
+
+В проекте `lkeey-db` хранятся демонстрационные файлы в двух коллекциях.
+
+- [logos](https://console.firebase.google.com/project/lkeey-db/firestore/databases/-default-/data/~2Flogos) — два PNG-аватара Ивана и Анны.
+- [documents](https://console.firebase.google.com/project/lkeey-db/firestore/databases/-default-/data/~2Fdocuments) — три PDF-файла для версий учебных документов.
+
+Файл представлен полем `data` с содержимым в Base64 и строкой `mimeType`.
+В `run.sql` идентификаторы аватаров и ключи трёх файлов записываются в
+соответствующие строки SQL Server.
 
 ## Объекты T-SQL
 

@@ -767,12 +767,12 @@ BEGIN TRY
     VALUES (N'maxim', N'maxim@example.invalid', 'demo-hash-maxim');
     SET @MaximAccount = SCOPE_IDENTITY();
 
-    INSERT INTO auth.UserProfile (UserID, DisplayName, Bio)
-    VALUES (@IvanAccount, N'Иван', N'Изучаю базы данных');
+    INSERT INTO auth.UserProfile (UserID, DisplayName, Bio, LogoID)
+    VALUES (@IvanAccount, N'Иван', N'Изучаю базы данных', '00000000000000000000000000000001');
     SET @Ivan = SCOPE_IDENTITY();
 
-    INSERT INTO auth.UserProfile (UserID, DisplayName, Bio)
-    VALUES (@AnnaAccount, N'Анна', N'Студентка, учебный профиль');
+    INSERT INTO auth.UserProfile (UserID, DisplayName, Bio, LogoID)
+    VALUES (@AnnaAccount, N'Анна', N'Студентка, учебный профиль', '00000000000000000000000000000002');
     SET @Anna = SCOPE_IDENTITY();
 
     INSERT INTO auth.UserProfile (UserID, DisplayName, ProfileVisibility)
@@ -821,10 +821,20 @@ BEGIN TRY
     EXEC social.usp_PublishComment @Anna, @PrivatePost,
         N'Спасибо, изучу ещё примеры ROLLBACK и COMMIT.', @PrivateComment OUTPUT;
 
-    -- Вложения: текстовая заметка и закрытый документ с двумя версиями.
+    -- Вложения: текстовые заметки и PDF из коллекции documents в Firestore.
     EXEC social.usp_SaveDocumentVersion
         @AuthorProfileID = @Anna, @PostID = @AnnaPost,
         @Title = N'Пример JOIN', @PlainText = N'SELECT * FROM social.Post p JOIN auth.UserProfile u ON p.AuthorProfileID = u.ProfileID;',
+        @DocumentID = @PublicDocument OUTPUT;
+    EXEC social.usp_SaveDocumentVersion
+        @AuthorProfileID = @Anna, @PostID = @AnnaPost,
+        @Title = N'Пример JOIN', @FileName = N'database-model.pdf',
+        @StorageObjectKey = 'documents/00000000000000000000000000000002',
+        @DocumentID = @PublicDocument OUTPUT;
+    EXEC social.usp_SaveDocumentVersion
+        @AuthorProfileID = @Anna, @PostID = @AnnaPost,
+        @Title = N'Пример JOIN', @FileName = N'sql-notes.pdf',
+        @StorageObjectKey = 'documents/00000000000000000000000000000003',
         @DocumentID = @PublicDocument OUTPUT;
     EXEC social.usp_SaveDocumentVersion
         @AuthorProfileID = @Ivan, @PostID = @PrivatePost,
@@ -857,7 +867,7 @@ GO
 -- В этой базе Иван — профиль 1, Анна — 2, личный профиль Анны — 3,
 -- Максим — 4. Закрытое сообщество — 2, закрытый пост — 3, его документ — 2.
 -- 1. Связь 1:N между аккаунтом и профилями.
-SELECT a.Login, p.ProfileID, p.DisplayName, p.ProfileVisibility
+SELECT a.Login, p.ProfileID, p.DisplayName, p.ProfileVisibility, p.LogoID
 FROM auth.UserAccount a
 JOIN auth.UserProfile p ON p.UserID = a.UserID
 ORDER BY p.ProfileID;
@@ -889,6 +899,10 @@ EXEC social.usp_ListFeed 3;
 EXEC social.usp_GetDocumentVersion 2, 2, 1;
 EXEC social.usp_GetDocumentVersion 2, 2;
 EXEC social.usp_GetDocumentVersion 3, 2;
+SELECT DocumentID, VersionNo, FileName, StorageObjectKey
+FROM social.DocumentVersion
+WHERE StorageObjectKey IS NOT NULL
+ORDER BY DocumentID, VersionNo;
 
 -- 7. Подписки и реакции.
 SELECT * FROM social.Follow ORDER BY FollowerProfileID, FollowedProfileID;
