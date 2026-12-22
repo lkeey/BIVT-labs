@@ -6,19 +6,12 @@ CREATE OR ALTER FUNCTION dbo.fn_GetOrdersTotalDueForCustomer(@CustomerID int)
 RETURNS money
 AS
 BEGIN
-    DECLARE @TotalDue money;
-
-    -- Без заказов SUM даёт NULL. В этой работе считаем, что клиент потратил 0.
-    SELECT @TotalDue = COALESCE(SUM(TotalDue), 0)
+    RETURN (SELECT COALESCE(SUM(TotalDue), 0)
     FROM SalesLT.SalesOrderHeader
-    WHERE CustomerID = @CustomerID;
-
-    RETURN @TotalDue;
+    WHERE CustomerID = @CustomerID);
 END;
 GO
 
--- Скалярную функцию можно поставить в SELECT как обычное выражение.
--- VALUES создаёт две строки с одним столбцом CustomerID.
 SELECT ids.CustomerID,
        dbo.fn_GetOrdersTotalDueForCustomer(ids.CustomerID) AS TotalDue
 FROM (VALUES (1), (30113)) AS ids(CustomerID)
