@@ -35,10 +35,10 @@
 | Объект | Пример в проекте | Назначение |
 | --- | --- | --- |
 | Таблицы | `UserAccount`, `Post`, `DocumentVersion` | 13 таблиц с первичными и внешними ключами и проверками значений |
-| Процедуры | `social.usp_PublishPost`, `social.usp_ListFeed` | Публикация с сохранением редакции и выборка доступных постов |
-| Функции | `auth.fn_CanReadCommunity`, `auth.fn_CanReadPost` | Проверка доступа конкретного профиля |
-| Представление | `social.vw_LatestPostRevision` | По одной последней редакции на пост. Лента использует представление после проверки доступа к посту |
-| Триггер | `social.trg_Post_PreservePublication` | Сохраняет автора, сообщество и время первой публикации при изменении поста |
+| Процедуры (6) | `social.usp_PublishPost`, `social.usp_ListCommunityStats` | Публикация с сохранением редакции и статистика доступных сообществ с курсором |
+| Функции (4) | `auth.fn_CanReadPost`, `auth.fn_HasReadAccess` | Табличная и скалярная проверки доступа конкретного профиля |
+| Представления (4) | `social.vw_LatestPostRevision`, `auth.vw_ProfileEditor` | Последняя редакция поста и изменяемое представление профилей |
+| Триггеры (3) | `social.trg_Post_PreservePublication`, `social.trg_Comment_PreservePublication`, `social.trg_Document_PreservePost` | Целостность связей и истории опубликованных материалов |
 
 ## Запуск
 

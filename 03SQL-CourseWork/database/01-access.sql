@@ -18,6 +18,8 @@ RETURN
     WHERE p.ProfileID = @ProfileID
       AND c.CommunityID = @CommunityID
       AND a.AccountStatus = 'ACTIVE'
+      -- A restricted database user may use only profiles of their own account.
+      AND (ISNULL(IS_MEMBER(N'coursework_user'), 0) = 0 OR a.Login = USER_NAME())
       AND NOT EXISTS
       (
           SELECT 1
